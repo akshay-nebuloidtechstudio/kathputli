@@ -1,0 +1,337 @@
+// Puppet physics: joints, strings and the twirl. puppet3d.ts draws the result.
+
+const U = 1640;
+const PALM = 0.11 * U;
+const ITERATIONS = 10;
+const TWIRL_SECONDS = 1.6;
+const MAX_RISE = 60;
+const MAX_TORSO_TILT = 0.22;
+const MAX_HEAD_TILT = 0.3;
+const AIR_DRAG = 0.985;
+const HEM_SPRING = 120;
+const HEM_DAMPING = 9;
+const HEM_MAX_SWING = 50;
+const MAX_YAW = 0.6;
+const MIN_X = 4;
+const MAX_X = 1596;
+
+export const STEP_SECONDS = 1 / 120;
+export const FLOOR_Y = 1646;
+
+type Point = { x: number; y: number };
+
+// Where the strings are held. Fingers run from 0 (bent) to 1 (straight).
+export interface Pose {
+  cx: number;
+  cy: number;
+  armLeft: number;
+  armRight: number;
+  head: number;
+  waist: number;
+}
+
+type Joint = 'crown' | 'neck' | 'ls' | 'rs' | 'waist' | 'le' | 'lh' | 're' | 'rh';
+type Anchor = 'head' | 'left' | 'right' | 'waist';
+interface Particle extends Point { px: number; py: number; inv: number; }
+interface Link { a: Joint; b: Joint; len: number; }
+interface Rope { joint: Joint; anchor: Anchor; len: number; }
+
+const TORSO: Joint[] = ['neck', 'ls', 'rs', 'waist'];
+
+// All positions are canvas pixels relative to the waist, measured from the reference art.
+export interface PuppetSpec {
+  crownY: number;
+  neckY: number;
+  shoulder: [number, number];
+  elbow: [number, number];
+  wrist: [number, number];
+  hemY: number;
+  hemRadius: number;
+  waistHalf: number;
+  bellPitch: number;
+}
+
+export const MAN: PuppetSpec = {
+  crownY: -283,
+  neckY: -115,
+  shoulder: [58, -106],
+  elbow: [76, -34],
+  wrist: [80, 56],
+  hemY: 374,
+  hemRadius: 158,
+  waistHalf: 40,
+  bellPitch: 0.72,
+};
+
+export const LADY: PuppetSpec = {
+  crownY: -245,
+  neckY: -87,
+  shoulder: [62, -72],
+  elbow: [78, 8],
+  wrist: [79, 66],
+  hemY: 384,
+  hemRadius: 162,
+  waistHalf: 39,
+  bellPitch: 1,
+};
+
+const WEIGHT: Record<Joint, number> = {
+  crown: 0.55, neck: 1, ls: 1, rs: 1, waist: 0.9, le: 1.4, lh: 1.6, re: 1.4, rh: 1.6,
+};
+
+const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v));
+const dist = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
+const ease = (p: number): number => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+
+export class Puppet {
+  readonly home: Point;
+  readonly bellPitch: number;
+  readonly spec: PuppetSpec;
+  readonly joints = {} as Record<Joint, Particle>;
+  readonly anchors: Record<Anchor, Point>;
+  armed = true;
+
+  // What the 3D view reads each frame
+  hemX: number;
+  facing = 0;
+  flare = 0;
+  yaw = 0;
+  nod = 0;
+  bow = 0;
+
+  private links: Link[] = [];
+  private ropes: Rope[] = [];
+  private torsoShape: { joint: Joint; x: number; y: number }[];
+  private upperArm: number;
+  private lowerArm: number;
+  private armLift: number;
+  private hemSpeed = 0;
+  private twirlStart = -1;
+
+  constructor(spec: PuppetSpec, homeX: number) {
+    this.spec = spec;
+    this.bellPitch = spec.bellPitch;
+
+    const waistY = FLOOR_Y - spec.hemY;
+    const place = (x: number, y: number): Point => ({ x: homeX + x, y: waistY + y });
+    const [sx, sy] = spec.shoulder;
+    const [ex, ey] = spec.elbow;
+    const [wx, wy] = spec.wrist;
+    const rest: Record<Joint, Point> = {
+      crown: place(0, spec.crownY), neck: place(0, spec.neckY), waist: place(0, 0),
+      ls: place(-sx, sy), rs: place(sx, sy),
+      le: place(-ex, ey), re: place(ex, ey),
+      lh: place(-wx, wy), rh: place(wx, wy),
+    };
+    this.hemX = homeX;
+    this.upperArm = dist(rest.ls, rest.le);
+    this.lowerArm = dist(rest.le, rest.lh);
+    // Straight finger: the wrist reaches well above the shoulder, arm nearly straight
+    this.armLift = wy - sy + (this.upperArm + this.lowerArm) * 0.85;
+
+    const midX = TORSO.reduce((sum, j) => sum + rest[j].x, 0) / TORSO.length;
+    const midY = TORSO.reduce((sum, j) => sum + rest[j].y, 0) / TORSO.length;
+    this.torsoShape = TORSO.map((joint) => ({ joint, x: rest[joint].x - midX, y: rest[joint].y - midY }));
+
+    for (const name of Object.keys(rest) as Joint[]) {
+      const { x, y } = rest[name];
+      this.joints[name] = { x, y, px: x, py: y, inv: WEIGHT[name] };
+    }
+
+    const link = (a: Joint, b: Joint): void => {
+      this.links.push({ a, b, len: dist(rest[a], rest[b]) });
+    };
+    link('crown', 'neck');
+    link('ls', 'le'); link('le', 'lh'); link('rs', 're'); link('re', 'rh');
+
+    const headRope = 0.2 * U;
+    this.home = { x: homeX, y: rest.crown.y - headRope + 0.95 * PALM };
+    const relaxed = this.anchorsFrom({ cx: homeX, cy: this.home.y, armLeft: 0, armRight: 0, head: 1, waist: 1 });
+    this.anchors = relaxed;
+    this.ropes = [
+      { joint: 'crown', anchor: 'head', len: headRope },
+      { joint: 'lh', anchor: 'left', len: dist(relaxed.left, rest.lh) + 8 },
+      { joint: 'rh', anchor: 'right', len: dist(relaxed.right, rest.rh) + 8 },
+      { joint: 'waist', anchor: 'waist', len: dist(relaxed.waist, rest.waist) },
+    ];
+  }
+
+  private anchorsFrom(pose: Pose): Record<Anchor, Point> {
+    const armX = this.spec.wrist[0] + 40;
+    const armY = pose.cy - 0.44 * PALM;
+    return {
+      head: { x: pose.cx, y: pose.cy - 0.95 * PALM },
+      left: { x: pose.cx - armX, y: armY - pose.armLeft * this.armLift },
+      right: { x: pose.cx + armX, y: armY - pose.armRight * this.armLift },
+      waist: { x: pose.cx, y: pose.cy - 0.86 * PALM },
+    };
+  }
+
+  follow(pose: Pose, k: number): void {
+    const target = this.anchorsFrom(pose);
+    for (const name of Object.keys(target) as Anchor[]) {
+      this.anchors[name].x += (target[name].x - this.anchors[name].x) * k;
+      this.anchors[name].y += (target[name].y - this.anchors[name].y) * k;
+    }
+    // A bent middle finger bows the head, a bent ring finger bends the body at the waist
+    this.nod += (1 - pose.head - this.nod) * k * 0.7;
+    this.bow += (1 - pose.waist - this.bow) * k * 0.7;
+  }
+
+  step(): void {
+    const J = this.joints;
+    const gravity = 3 * U * STEP_SECONDS * STEP_SECONDS;
+    const all = Object.values(J);
+
+    for (const p of all) {
+      const vx = (p.x - p.px) * AIR_DRAG;
+      const vy = (p.y - p.py) * AIR_DRAG;
+      p.px = p.x;
+      p.py = p.y;
+      p.x += vx;
+      p.y += vy + gravity;
+    }
+
+    for (let it = 0; it < ITERATIONS; it++) {
+      for (const c of this.links) {
+        const a = J[c.a];
+        const b = J[c.b];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const d = Math.hypot(dx, dy) || 1e-6;
+        const diff = (d - c.len) / d;
+        const w = a.inv + b.inv;
+        a.x += dx * diff * (a.inv / w);
+        a.y += dy * diff * (a.inv / w);
+        b.x -= dx * diff * (b.inv / w);
+        b.y -= dy * diff * (b.inv / w);
+      }
+      for (const r of this.ropes) {     // a string only pulls when taut
+        const a = this.anchors[r.anchor];
+        const p = J[r.joint];
+        const d = dist(a, p);
+        if (d > r.len) {
+          const s = r.len / d;
+          p.x = a.x + (p.x - a.x) * s;
+          p.y = a.y + (p.y - a.y) * s;
+        }
+      }
+      this.holdTorso();
+      this.stayOnHeadString();
+      for (const p of all) p.x = clamp(p.x, MIN_X, MAX_X);
+
+      // The ghagra rests on the floor and stops the body sinking, without bouncing it back up
+      const sunk = J.waist.y - (FLOOR_Y - this.spec.hemY);
+      if (sunk > 0) {
+        for (const name of [...TORSO, 'crown'] as Joint[]) {
+          J[name].y -= sunk;
+          J[name].py = J[name].y;
+        }
+      }
+    }
+
+    // Elbows are hinges: without this an arm can fold through the body
+    this.keepElbowOut(J.le, J.ls, J.lh, -1);
+    this.keepElbowOut(J.re, J.rs, J.rh, 1);
+
+    // A sudden jump in the hand tracking must not stretch the arms
+    this.limitLength(J.ls, J.le, this.upperArm);
+    this.limitLength(J.le, J.lh, this.lowerArm);
+    this.limitLength(J.rs, J.re, this.upperArm);
+    this.limitLength(J.re, J.rh, this.lowerArm);
+
+    // The hem only follows the waist. If it pushed back, floor hits would kick the puppet into the air
+    this.hemSpeed += ((J.waist.x - this.hemX) * HEM_SPRING - this.hemSpeed * HEM_DAMPING) * STEP_SECONDS;
+    this.hemX = clamp(this.hemX + this.hemSpeed * STEP_SECONDS, J.waist.x - HEM_MAX_SWING, J.waist.x + HEM_MAX_SWING);
+
+    // The body turns a little towards where it is moving, which shows off the 3D
+    const speed = (J.waist.x - J.waist.px) / STEP_SECONDS;
+    this.yaw += (clamp(speed * 0.0012, -MAX_YAW, MAX_YAW) - this.yaw) * 0.04;
+  }
+
+  // A wooden torso: loose joints could flip inside out, because the neck and shoulders nearly line up.
+  private holdTorso(): void {
+    const J = this.joints;
+    const midX = TORSO.reduce((sum, j) => sum + J[j].x, 0) / TORSO.length;
+    const midY = TORSO.reduce((sum, j) => sum + J[j].y, 0) / TORSO.length;
+    let dot = 0;
+    let cross = 0;
+    for (const r of this.torsoShape) {
+      const qx = J[r.joint].x - midX;
+      const qy = J[r.joint].y - midY;
+      dot += r.x * qx + r.y * qy;
+      cross += r.x * qy - r.y * qx;
+    }
+    const tilt = clamp(Math.atan2(cross, dot), -MAX_TORSO_TILT, MAX_TORSO_TILT);
+    const c = Math.cos(tilt);
+    const n = Math.sin(tilt);
+    for (const r of this.torsoShape) {
+      J[r.joint].x = midX + r.x * c - r.y * n;
+      J[r.joint].y = midY + r.x * n + r.y * c;
+    }
+
+    // The wooden head wobbles on the neck, but only so far
+    const headLen = dist(J.crown, J.neck);
+    const lean = Math.atan2(J.crown.x - J.neck.x, J.neck.y - J.crown.y);
+    const held = clamp(lean, tilt - MAX_HEAD_TILT, tilt + MAX_HEAD_TILT);
+    const headX = J.neck.x + Math.sin(held) * headLen;
+    const headY = J.neck.y - Math.cos(held) * headLen;
+    J.crown.px += headX - J.crown.x;
+    J.crown.py += headY - J.crown.y;
+    J.crown.x = headX;
+    J.crown.y = headY;
+  }
+
+  // Hard stop: a sudden pull on the arm strings must never throw the puppet above its head string.
+  private stayOnHeadString(): void {
+    const J = this.joints;
+    // Never below where the floor holds the crown, or this and the floor fight and tear the arms apart
+    const crownOnFloor = FLOOR_Y - this.spec.hemY + this.spec.crownY;
+    const highestCrownY = Math.min(this.anchors.head.y + this.ropes[0].len - MAX_RISE, crownOnFloor);
+    const over = highestCrownY - J.crown.y;
+    if (over <= 0) return;
+    for (const p of Object.values(J)) {
+      p.y += over;
+      p.py += over;
+    }
+  }
+
+  private limitLength(from: Point, to: Particle, max: number): void {
+    const d = dist(from, to);
+    if (d <= max) return;
+    const x = from.x + ((to.x - from.x) * max) / d;
+    const y = from.y + ((to.y - from.y) * max) / d;
+    to.px += x - to.x;
+    to.py += y - to.y;
+    to.x = x;
+    to.y = y;
+  }
+
+  private keepElbowOut(elbow: Particle, shoulder: Point, hand: Point, side: -1 | 1): void {
+    const midX = (shoulder.x + hand.x) / 2;
+    if ((elbow.x - midX) * side >= 0) return;
+    // Moves the previous position too, so this adds no speed. As a plain push it lifted the whole puppet.
+    const nudge = (midX - elbow.x) * 0.2;
+    elbow.x += nudge;
+    elbow.px += nudge;
+  }
+
+  startTwirl(now: number): boolean {
+    if (this.twirlStart >= 0) return false;
+    this.twirlStart = now;
+    return true;
+  }
+
+  updateTwirl(now: number): void {
+    if (this.twirlStart < 0) return;
+    const p = (now - this.twirlStart) / 1000 / TWIRL_SECONDS;
+    if (p >= 1) {
+      this.twirlStart = -1;
+      this.facing = 0;
+      this.flare = 0;
+      return;
+    }
+    this.facing = Math.PI * 2 * ease(p);
+    this.flare = Math.sin(Math.PI * p);
+  }
+}

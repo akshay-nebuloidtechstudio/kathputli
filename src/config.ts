@@ -19,10 +19,10 @@ export const CONFIG: KioskConfig = {
     puppetFallback: [0, 0.2, -9.365],   // centre of the rug
     floorMaterial: 'Material.014',
     layers: { back: '/stage/back.png', front: '/stage/front.png' },
-    // Percent of the 16:9 frame: 20 units wide, feet on the holdout line at the rug's centre
-    puppetPanel: { left: 26.5, top: 33.75, width: 47, height: 52.2 },
+    // Percent of the 16:9 frame. Reaches the top of the frame so strings vanish behind the front layer
+    puppetPanel: { left: 26.5, top: 0, width: 47, height: 88.78 },
     backdrop: { file: '/artwork/3891.png', width: 25.7, bottom: 0.2, z: -23 },
     camera: { position: [0, 9.1, 46], target: [0, 8.6, 0], fov: 25.5, aspect: 16 / 9 },
     panelWidth: 3.0,
-    puppetCanvas: { width: 1600, height: 1000}
+    puppetCanvas: { width: 1600, height: 1700 }
 }
