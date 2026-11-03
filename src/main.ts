@@ -2,15 +2,22 @@ import './style.css';
 import { createStage } from './stage';
 import { createStartScreen } from './start';
 import { createFooter } from './footer';
-import { Puppet, MAN, LADY, STEP_SECONDS, type Pose } from './puppets';
+import { Puppet, MAN, LADY, STEP_SECONDS, MAX_JUMP, type Pose } from './puppets';
 import { PuppetRenderer } from './puppet3d';
 import { HandTracker, type HandPose, type Side } from './hands';
 import { FingerGuide, DanceCoach } from './banners';
-import { unlockAudio, jingle } from './audio';
+import { unlockAudio } from './audio';
 
 const HAND_TIMEOUT_MS = 450;
-const MAX_LIFT = 320;
-const MAX_DROP = 60;
+const MAX_DROP = 40;
+const SESSION_SECONDS = 60;
+// A hand this much smaller than the player's belongs to someone standing further back
+const OWNER_MIN_SIZE = 0.6;
+
+interface Session {
+  endsAt: number;
+  ownerSize: number | null;   // palm size of the player, known once both their hands are in view
+}
 
 interface Rig {
   puppet: Puppet;
@@ -43,7 +50,7 @@ function handToPose(rig: Rig, hand: HandPose): Pose {
   const { home } = rig.puppet;
   return {
     cx: clamp(800 + (hand.cx - 0.5) * 1600 * 1.35, rig.rangeX[0], rig.rangeX[1]),
-    cy: clamp(home.y + (hand.cy - 0.6) * 900, home.y - MAX_LIFT, home.y + MAX_DROP),
+    cy: clamp(home.y + (hand.cy - 0.6) * 900, home.y - MAX_JUMP, home.y + MAX_DROP),
     armLeft: hand.armLeft,
     armRight: hand.armRight,
     head: hand.fingers.middle,
@@ -52,7 +59,7 @@ function handToPose(rig: Rig, hand: HandPose): Pose {
 }
 
 function spin(rig: Rig, now: number): void {
-  if (rig.puppet.startTwirl(now)) jingle(rig.puppet.bellPitch);
+  rig.puppet.startTwirl(now);
 }
 
 function updateRig(rig: Rig, now: number, t: number, dt: number): boolean {
@@ -74,17 +81,14 @@ function updateRig(rig: Rig, now: number, t: number, dt: number): boolean {
     rig.nextTwirl = t + 7;
   }
 
-  puppet.follow(pose, 1 - Math.exp(-dt * (live ? 14 : 10)));
+  // Reduced sensitivity: changed from 14 to 8 for live tracking
+  puppet.follow(pose, 1 - Math.exp(-dt * (live ? 8 : 10)));
   puppet.updateTwirl(now);
   return live;
 }
 
 async function main(): Promise<void> {
   const stageRoot = document.getElementById('stage') as HTMLElement;
-
-  createFooter(stageRoot);
-  await createStartScreen(stageRoot);
-  unlockAudio();
 
   const man = new Puppet(MAN, 470);
   const lady = new Puppet(LADY, 1130);
@@ -93,7 +97,11 @@ async function main(): Promise<void> {
   await createStage(stageRoot, renderer.canvas);
 
   const guide = new FingerGuide(stageRoot);
-  const coach = new DanceCoach(stageRoot);
+  // Dance Along with the camera directly below it, however tall the panel grows
+  const leftColumn = document.createElement('div');
+  leftColumn.className = 'left-column';
+  stageRoot.append(leftColumn);
+  const coach = new DanceCoach(leftColumn);
 
   const makeRig = (puppet: Puppet, rangeX: [number, number], phase: number, dir: -1 | 1, nextTwirl: number): Rig => ({
     puppet, rangeX, phase, dir, nextTwirl, hand: null, handTime: -Infinity,
@@ -103,10 +111,52 @@ async function main(): Promise<void> {
     right: makeRig(lady, [900, 1300], 0, 1, 4.5),
   };
 
+  const timer = document.createElement('div');
+  timer.className = 'session-timer';
+  timer.hidden = true;
+  stageRoot.append(timer);
+
+  // Only hands count while a session runs; once one person shows both hands, nobody else can take over
+  let session: Session | null = null;
+
+  function startSession(): void {
+    unlockAudio();
+    session = { endsAt: performance.now() + SESSION_SECONDS * 1000, ownerSize: null };
+    startScreen.hide();
+    footer.setSession(true);
+    timer.textContent = String(SESSION_SECONDS);
+    timer.hidden = false;
+  }
+
+  function endSession(): void {
+    session = null;
+    for (const rig of [rigs.left, rigs.right]) {
+      rig.hand = null;
+      rig.handTime = -Infinity;
+    }
+    coach.reset();
+    startScreen.show();
+    footer.setSession(false);
+    timer.hidden = true;
+  }
+
+  const footer = createFooter(stageRoot, endSession);
+  const startScreen = createStartScreen(stageRoot, startSession);
+
   new HandTracker()
-    .start(stageRoot, (side, pose) => {
-      rigs[side].hand = pose;
-      rigs[side].handTime = performance.now();
+    .start(leftColumn, (hands) => {
+      if (!session) return;
+      if (hands.left && hands.right) session.ownerSize = (hands.left.size + hands.right.size) / 2;
+      const minSize = (session.ownerSize ?? 0) * OWNER_MIN_SIZE;
+
+      const now = performance.now();
+      for (const side of ['left', 'right'] as Side[]) {
+        const pose = hands[side];
+        if (pose && pose.size >= minSize) {
+          rigs[side].hand = pose;
+          rigs[side].handTime = now;
+        }
+      }
     })
     .catch((err: unknown) => console.error('Hand tracking unavailable:', err));
 
@@ -114,9 +164,16 @@ async function main(): Promise<void> {
   let acc = 0;
   let t = 0;
   const frame = (now: number): void => {
+    renderer.adapt(now - last);
     const dt = clamp((now - last) / 1000, 0, 0.05);
     last = now;
     t += dt;
+
+    if (session) {
+      const left = Math.ceil((session.endsAt - now) / 1000);
+      if (left <= 0) endSession();
+      else timer.textContent = String(left);
+    }
 
     const liveLeft = updateRig(rigs.left, now, t, dt);
     const liveRight = updateRig(rigs.right, now, t, dt);
@@ -125,7 +182,6 @@ async function main(): Promise<void> {
 
     guide.show(liveHands[0] ?? null);
     const event = coach.update(liveHands, dt);
-    if (event === 'step') jingle(1.2);
     if (event === 'finale') {
       spin(rigs.left, now);
       spin(rigs.right, now);

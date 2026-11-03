@@ -1,20 +1,15 @@
 // Every word on screen lives here. Elements carry data-i18n="key", so switching language updates the whole page.
+// A language may leave keys out; those fall back to English.
 
-export type Lang = 'en' | 'hi';
+export type Lang = 'en' | 'hi' | 'mr' | 'gu' | 'bn' | 'ta' | 'pa';
 
 const EN = {
-  'start.status': 'Kiosk Interactive Display · 55″ · Sensor Range 2.0 m',
-  'start.theatre': 'Rajasthani Folk Puppet Theatre',
-  'start.vision': 'Touchless AI Vision',
-  'start.title': 'Kathputli',
-  'start.subtitle': 'String Puppets of Rajasthan',
-  'start.tagline': 'Make the puppets dance with your hands',
-  'start.button': 'Start',
-  'start.hint': 'Hold your palm over the button',
+  'start.title': 'Rajasthan Folk Puppet Theater',
+  'start.tagline': 'Make the puppet dance with your hands',
+  'start.button': 'Play',
 
-  'footer.privacy': 'Camera reads hand positions only. Nothing is recorded.',
-  'footer.event': 'IITF 2026 · Pragati Maidan',
   'footer.language': 'Change language',
+  'back': 'Back',
 
   'guide.title': 'Your Fingers',
   'guide.middle': 'Middle finger',
@@ -52,18 +47,12 @@ const EN = {
 export type Key = keyof typeof EN;
 
 const HI: Record<Key, string> = {
-  'start.status': 'कियोस्क इंटरैक्टिव डिस्प्ले · 55″ · सेंसर रेंज 2.0 मी',
-  'start.theatre': 'राजस्थानी लोक कठपुतली रंगमंच',
-  'start.vision': 'टचलेस एआई विज़न',
-  'start.title': 'कठपुतली',
-  'start.subtitle': 'राजस्थान की कठपुतलियाँ',
+  'start.title': 'राजस्थान लोक कठपुतली रंगमंच',
   'start.tagline': 'अपने हाथों से कठपुतली नचाइए',
   'start.button': 'शुरू करें',
-  'start.hint': 'हथेली को बटन पर रखिए',
 
-  'footer.privacy': 'कैमरा केवल हाथों की स्थिति पढ़ता है। कुछ भी रिकॉर्ड नहीं होता।',
-  'footer.event': 'आईआईटीएफ 2026 · प्रगति मैदान',
   'footer.language': 'भाषा बदलें',
+  'back': 'वापस',
 
   'guide.title': 'आपकी उंगलियाँ',
   'guide.middle': 'बीच की उंगली',
@@ -98,17 +87,31 @@ const HI: Record<Key, string> = {
   'step.spin.how': 'अंगूठे से तर्जनी को छुएं',
 };
 
-const STRINGS: Record<Lang, Record<Key, string>> = { en: EN, hi: HI };
+// Only the start, footer and back texts are translated for these; the rest shows in English
+const PARTIAL: Record<Exclude<Lang, 'en' | 'hi'>, Partial<Record<Key, string>>> = {
+  mr: { 'start.title': 'राजस्थानी लोक कठपुतली रंगमंच', 'start.tagline': 'तुमच्या हातांनी कठपुतलीला नाचवा', 'start.button': 'सुरू करा', 'footer.language': 'भाषा बदला', 'back': 'मागे' },
+  gu: { 'start.title': 'રાજસ્થાની લોક કઠપૂતળી થિયેટર', 'start.tagline': 'તમારા હાથથી કઠપૂતળીને નચાવો', 'start.button': 'શરૂ કરો', 'footer.language': 'ભાષા બદલો', 'back': 'પાછળ' },
+  bn: { 'start.title': 'রাজস্থানী লোক পুতুল নাট্যমঞ্চ', 'start.tagline': 'আপনার হাত দিয়ে পুতুলকে নাচান', 'start.button': 'শুরু করুন', 'footer.language': 'ভাষা পরিবর্তন করুন', 'back': 'ফিরে যান' },
+  ta: { 'start.title': 'ராஜஸ்தான் நாட்டுப்புற பொம்மலாட்ட அரங்கம்', 'start.tagline': 'உங்கள் கைகளால் பொம்மையை ஆட வையுங்கள்', 'start.button': 'தொடங்கு', 'footer.language': 'மொழியை மாற்று', 'back': 'பின்செல்' },
+  pa: { 'start.title': 'ਰਾਜਸਥਾਨੀ ਲੋਕ ਕਠਪੁਤਲੀ ਥੀਏਟਰ', 'start.tagline': 'ਆਪਣੇ ਹੱਥਾਂ ਨਾਲ ਕਠਪੁਤਲੀ ਨੂੰ ਨਚਾਓ', 'start.button': 'ਸ਼ੁਰੂ ਕਰੋ', 'footer.language': 'ਭਾਸ਼ਾ ਬਦਲੋ', 'back': 'ਪਿੱਛੇ' },
+};
+
+const STRINGS: Record<Lang, Partial<Record<Key, string>>> = { en: EN, hi: HI, ...PARTIAL };
 
 export const LANGUAGES: { id: Lang; name: string }[] = [
   { id: 'en', name: 'English' },
   { id: 'hi', name: 'हिन्दी' },
+  { id: 'mr', name: 'मराठी' },
+  { id: 'gu', name: 'ગુજરાતી' },
+  { id: 'bn', name: 'বাংলা' },
+  { id: 'ta', name: 'தமிழ்' },
+  { id: 'pa', name: 'ਪੰਜਾਬੀ' },
 ];
 
 let current: Lang = 'en';
 
 export const getLang = (): Lang => current;
-export const t = (key: Key): string => STRINGS[current][key];
+export const t = (key: Key): string => STRINGS[current][key] ?? EN[key];
 
 // Applies to elements already on the page and any added later through setKey
 export function setLang(lang: Lang): void {

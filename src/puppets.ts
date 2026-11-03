@@ -16,7 +16,10 @@ const MIN_X = 4;
 const MAX_X = 1596;
 
 export const STEP_SECONDS = 1 / 120;
-export const FLOOR_Y = 1646;
+// The stage's front layer starts at y 1644. Up here the front of the hem and its bells stay clear of it.
+export const FLOOR_Y = 1580;
+// The jump limit, so the hem stays under the marked line: 110 units is 62 px at 1080p, and 126 would touch the line.
+export const MAX_JUMP = 110;
 
 type Point = { x: number; y: number };
 
@@ -71,7 +74,7 @@ export const LADY: PuppetSpec = {
   wrist: [79, 66],
   hemY: 384,
   hemRadius: 162,
-  waistHalf: 39,
+  waistHalf: 30,
   bellPitch: 1,
 };
 
@@ -287,7 +290,7 @@ export class Puppet {
     const J = this.joints;
     // Never below where the floor holds the crown, or this and the floor fight and tear the arms apart
     const crownOnFloor = FLOOR_Y - this.spec.hemY + this.spec.crownY;
-    const highestCrownY = Math.min(this.anchors.head.y + this.ropes[0].len - MAX_RISE, crownOnFloor);
+    const highestCrownY = Math.max(Math.min(this.anchors.head.y + this.ropes[0].len - MAX_RISE, crownOnFloor), crownOnFloor - MAX_JUMP);
     const over = highestCrownY - J.crown.y;
     if (over <= 0) return;
     for (const p of Object.values(J)) {

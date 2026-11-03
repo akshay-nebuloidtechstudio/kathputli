@@ -11,7 +11,10 @@ body { display: flex; align-items: center; justify-content: center; }
 #start-screen {
   position: absolute;
   inset: 0;
-  background: #0a0a0a;
+  /* the puppet stage shows through, blurred */
+  background: rgba(8, 4, 6, 0.35);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -20,22 +23,6 @@ body { display: flex; align-items: center; justify-content: center; }
   font-family: 'Rajdhani', sans-serif;
   overflow: hidden;
 }
-
-#start-screen::before,
-#start-screen::after,
-#start-screen .corner-bl,
-#start-screen .corner-br {
-  content: '';
-  position: absolute;
-  width: 2.5%;
-  height: 4.5%;
-  border-color: #4a4a4a;
-  border-style: solid;
-}
-#start-screen::before { top: 2.5%; left: 2.5%;  border-width: 2px 0 0 2px; }
-#start-screen::after  { top: 2.5%; right: 2.5%; border-width: 2px 2px 0 0; }
-#start-screen .corner-bl { bottom: 7.5%; left: 2.5%;  border-width: 0 0 2px 2px; }
-#start-screen .corner-br { bottom: 7.5%; right: 2.5%; border-width: 0 2px 2px 0; }
 
 .ss-top-left {
   position: absolute;
@@ -165,7 +152,8 @@ body { display: flex; align-items: center; justify-content: center; }
 
 /* ── src/hands ─────────────────────────────────────────────────────────── */
 
-.cam { right: 0.8%; bottom: 7%; width: 12.2%; aspect-ratio: 4 / 3; margin: 0; overflow: hidden; border: 1px solid rgba(245, 166, 35, 0.5); border-radius: 8px; background: #000; z-index: 10; }
+.left-column { left: 0.8%; top: 14%; width: 12.2%; display: flex; flex-direction: column; gap: 0.7cqw; z-index: 10; }
+.cam { position: relative; width: 100%; aspect-ratio: 4 / 3; flex: none; margin: 0; overflow: hidden; border: 1px solid rgba(245, 166, 35, 0.5); border-radius: 8px; background: #000; z-index: 10; }
 .cam video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
 .cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 
@@ -173,7 +161,7 @@ body { display: flex; align-items: center; justify-content: center; }
 /* ── src/banners ───────────────────────────────────────────────────────── */
 
 .banner { top: 18%; width: 12.2%; padding: 0.9cqw 0.8cqw; box-sizing: border-box; display: flex; flex-direction: column; gap: 0.55cqw; color: #f7efe0; background: rgba(14, 8, 12, 0.72); border: 1px solid rgba(245, 166, 35, 0.5); border-radius: 0.8cqw; z-index: 10; overflow: hidden; }
-.banner-left { left: 0.8%; max-height: 75%; }
+.banner-left { position: static; width: 100%; }
 .banner-right { right: 0.8%; max-height: 57.6%; }
 .banner-title { font-family: 'Yatra One', serif; font-size: 1.55cqw; line-height: 1.15; color: #f5a623; text-align: center; }
 
@@ -192,8 +180,8 @@ body { display: flex; align-items: center; justify-content: center; }
 .dance-fingers { display: flex; gap: 0.35cqw; }
 .dance-fingers .guide-dot { width: 1cqw; height: 1cqw; margin: 0; }
 
-.dance-list { list-style: none; counter-reset: move; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3cqw; }
-.dance-list li { counter-increment: move; display: flex; align-items: baseline; gap: 0.5cqw; padding: 0.4cqw 0.45cqw; border-radius: 0.4cqw; color: #e6dcc8; }
+.dance-list { list-style: none; counter-reset: move; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.1cqw; }
+.dance-list li { counter-increment: move; display: flex; align-items: baseline; gap: 0.5cqw; padding: 0.22cqw 0.45cqw; border-radius: 0.4cqw; color: #e6dcc8; }
 .dance-list li::before { content: counter(move); font-size: 1.05cqw; font-weight: 700; color: #f5a623; }
 .dance-list-name { font-size: 0.98cqw; font-weight: 700; line-height: 1.2; }
 .dance-list li.is-now { background: #f5a623; color: #1a0a00; }
@@ -203,10 +191,13 @@ body { display: flex; align-items: center; justify-content: center; }
 
 /* ── src/footer ────────────────────────────────────────────────────────── */
 
-.site-footer { left: 0; right: 0; bottom: 0; height: 5.8%; padding: 0 1.2cqw; box-sizing: border-box; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 1cqw; color: #cfc4b0; font-size: 0.95cqw; background: linear-gradient(to top, rgba(8, 4, 6, 0.95), rgba(8, 4, 6, 0.72)); border-top: 1px solid rgba(245, 166, 35, 0.35); z-index: 1100; }
-.footer-privacy { display: flex; align-items: center; gap: 0.5cqw; min-width: 0; }
-.footer-privacy svg { flex: none; width: 1.1cqw; height: 1.1cqw; opacity: 0.8; }
-.footer-event { justify-self: end; padding: 0.2cqw 0.7cqw; color: #f5a623; font-weight: 700; letter-spacing: 0.06em; border: 1px solid #f5a623; border-radius: 0.3cqw; white-space: nowrap; }
+.site-footer { left: 0; right: 0; bottom: 0; height: 5.8%; padding: 0 1.2cqw; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; gap: 1cqw; color: #cfc4b0; font-size: 0.95cqw; background: linear-gradient(to top, rgba(8, 4, 6, 0.95), rgba(8, 4, 6, 0.72)); border-top: 1px solid rgba(245, 166, 35, 0.35); z-index: 1100; }
+.back-button { padding: 0.35cqw 1cqw; font: inherit; font-weight: 700; color: #f7efe0; background: transparent; border: 1px solid #f5a623; border-radius: 2cqw; cursor: pointer; }
+.back-button:hover { background: rgba(245, 166, 35, 0.2); }
+.back-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.site-footer.is-locked .footer-language { pointer-events: none; opacity: 0.35; }
+.session-timer { top: 2%; right: 2%; min-width: 3.2cqw; padding: 0.3cqw 0.8cqw; box-sizing: border-box; text-align: center; font-family: 'Yatra One', serif; font-size: 2cqw; line-height: 1.2; color: #ffd27a; background: rgba(14, 8, 12, 0.72); border: 1px solid rgba(245, 166, 35, 0.6); border-radius: 0.6cqw; z-index: 10; }
+.session-timer[hidden] { display: none; }
 
 .footer-language { position: relative; }
 .language-button { display: flex; align-items: center; gap: 0.45cqw; padding: 0.35cqw 0.8cqw; font: inherit; font-weight: 700; color: #1a0a00; background: #f5a623; border: 0; border-radius: 2cqw; cursor: pointer; }

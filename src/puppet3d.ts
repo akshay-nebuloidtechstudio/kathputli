@@ -14,6 +14,17 @@ const CAMERA_DISTANCE = 4200;
 const STRING_TOP_Y = 40;
 const NOD_ANGLE = 0.55;
 const BOW_ANGLE = 0.38;
+const ARM_CLEARANCE = 30;
+// Depth of the arms at the chest, close to the body so the hands stay with the shoulders
+const ARM_CHEST_Z = 24;
+// Extra depth an arm gets when it swings across the chest, so it comes forward round the body instead of through it
+const ARM_CROSS_Z = 60;
+// Tilts both faces up a little, so the lips show
+const FACE_UP = 0.12;
+const FLAT_Z = new THREE.Vector3(0, 0, 1);
+const armTurn = new THREE.Quaternion();
+const armTilt = new THREE.Quaternion();
+const armAxis = new THREE.Vector3();
 
 const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v));
 
@@ -315,7 +326,7 @@ function neckMesh(neckY: number, fromY: number, toY: number, radius: number, sca
 
 const MAN_HEAD_NECK = 428;
 const MAN_HEAD_SCALE = 0.45;
-const MAN_FACE: [number, number][] = [[170, 0], [180, 55], [200, 85], [240, 100], [280, 98], [320, 88], [350, 65], [375, 35], [388, 0]];
+const MAN_FACE: [number, number][] = [[186, 0], [192, 55], [208, 85], [240, 100], [280, 98], [318, 88], [345, 65], [366, 35], [374, 0]];
 
 function buildManHead(head: THREE.Group): void {
   const S = MAN_HEAD_SCALE;
@@ -323,10 +334,11 @@ function buildManHead(head: THREE.Group): void {
   const y = (ref: number): number => (N - ref) * S;
   const DEPTH = 0.88;
 
-  head.add(neckMesh(N, 360, 450, 44, S));
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(47 * S, 7 * S, 10, 28), goldMaterial);
+  // Runs down into the chest so there is no gap, and the collar sits on its lower edge
+  head.add(neckMesh(N, 360, 440, 46, S));
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(50 * S, 7 * S, 10, 28), goldMaterial);
   collar.rotation.x = Math.PI / 2;
-  collar.position.y = y(438);
+  collar.position.y = y(436);
   head.add(collar);
 
   head.add(faceShell(paintManFace(), MAN_FACE, N, S, DEPTH));
@@ -398,9 +410,12 @@ function buildManHead(head: THREE.Group): void {
 
 const LADY_HEAD_NECK = 352;
 const LADY_HEAD_SCALE = 0.414;
-const LADY_FACE: [number, number][] = [[40, 0], [52, 55], [80, 85], [120, 94], [165, 92], [205, 80], [235, 62], [258, 40], [274, 18], [282, 0]];
-const VEIL_SHAPE: [number, number][] = [[6, 0], [30, 72], [80, 110], [140, 122], [190, 128], [300, 152], [392, 205], [600, 300], [800, 322]];
-const VEIL_OPENING: [number, number][] = [[6, 0], [34, 0.05], [70, 0.75], [120, 1.2], [300, 1.25], [800, 1.15]];
+const LADY_FACE: [number, number][] = [[48, 0], [58, 55], [84, 85], [120, 94], [165, 92], [205, 80], [235, 62], [258, 40], [266, 18], [274, 0]];
+// Narrowest at the shoulders, then widens down past the waist so the bottom clears the ghagra
+const VEIL_BOTTOM = 700;
+const VEIL_SHAPE: [number, number][] = [[6, 0], [30, 72], [80, 110], [140, 122], [190, 128], [300, 140], [388, 150], [470, 160], [562, 175], [700, 190], [800, 200]];
+// Below the chin the opening passes the sides of the body, so the drape only ever hangs behind her
+const VEIL_OPENING: [number, number][] = [[6, 0], [34, 0.05], [70, 0.75], [120, 1.2], [220, 1.35], [300, 1.75], [800, 1.75]];
 
 function buildLadyHead(head: THREE.Group, neck: THREE.Group, veilBend: Bend): void {
   const S = LADY_HEAD_SCALE;
@@ -414,11 +429,11 @@ function buildLadyHead(head: THREE.Group, neck: THREE.Group, veilBend: Bend): vo
 
   // The veil covers her hair and falls past her shoulders, open at the front round her face
   const veil = surface(40, 44, 0, 1, (s, t) => {
-    const refY = 6 + (800 - 6) * t;
+    const refY = 6 + (VEIL_BOTTOM - 6) * t;
     const r = interpolate(VEIL_SHAPE, refY);
     const open = interpolate(VEIL_OPENING, refY);
     const phi = open + (TAU - 2 * open) * s;
-    const depth = refY < 260 ? 1 : 1 - 0.45 * Math.min((refY - 260) / 200, 1);
+    const depth = refY < 260 ? 1 : 1 - 0.2 * Math.min((refY - 260) / 200, 1);
     return [r * Math.sin(phi) * S, (N - refY) * S, r * depth * Math.cos(phi) * S, s, 1 - t];
   });
   // Hung from the head alone, its long drape would sweep across her body whenever the head moved
@@ -458,7 +473,7 @@ function waistRing(half: number, depth: number, topY: number, bottomY: number, m
 }
 
 const MAN_LOOK: Look = {
-  torso: { file: 'men upperbody.png', scale: 0.405, scaleY: 0.405, ax: 0.493, ay: 0.994, y: 5, depth: 0.66, back: [['#f6ecd0', 1]] },
+  torso: { file: 'men upperbody.png', scale: 0.486, scaleY: 0.405, ax: 0.493, ay: 0.994, y: 5, depth: 0.66, back: [['#f6ecd0', 1]] },
   bones: [
     { file: 'men biceps.png', scale: 0.29, top: [0.57, 0.09], end: [0.34, 0.93], depth: 0.95 },
     { file: 'men forearm.png', scale: 0.38, top: [0.5, 0.09], end: [0.5, 0.92], depth: 0.95 },
@@ -468,47 +483,17 @@ const MAN_LOOK: Look = {
   headTop: (MAN_HEAD_NECK - 70) * MAN_HEAD_SCALE,
   buildHead: buildManHead,
   // The red sash goes all the way round, so it never disappears as he turns
-  buildWaist: (body, skirt, torsoHalfAt, depth, images, spec, skirtBend) => {
+  buildWaist: (body, _skirt, torsoHalfAt, depth, _images, spec) => {
     const half = Math.max(torsoHalfAt(-10) + 6, spec.waistHalf + 6);
     const ringDepth = Math.min(depth + 0.2, 0.95);
     body.add(waistRing(half, ringDepth, 36, -14, toTexture(paintWaistband(false))));
 
-    const belt = images.get('men belt.png')!;
-    const canvas = document.createElement('canvas');
-    canvas.width = belt.naturalWidth;
-    canvas.height = belt.naturalHeight;
-    canvas.getContext('2d')!.drawImage(belt, 0, 0);
-
-    const scale = 0.83;
-    const w = belt.naturalWidth * scale;
-    const h = belt.naturalHeight * scale;
-    const KNOT_V = 0.343;
-    const [left, right, top, bottom] = [0.3, 0.74, 0.32, 0.74];
-    const geometry = surface(16, 30, 0, 1, (s, t) => {
-      const fx = left + (right - left) * s;
-      const fy = top + (bottom - top) * t;
-      const x = (fx - 0.5) * w;
-      const y = 14 - (fy - KNOT_V) * h;
-      const onBand = half * ringDepth * Math.sqrt(Math.max(1 - (x / (half * 1.05)) ** 2, 0)) + 4;
-      const skirtT = Math.max(-y, 0) / spec.hemY;
-      const r = skirtRadius(spec, skirtT) * (1 + 0.03 * skirtT) + 5;
-      const onSkirt = Math.sqrt(Math.max(r * r - x * x, 0));
-      return [x, y, Math.max(onBand, y < 0 ? onSkirt : 0), fx, 1 - fy];
-    });
-    skirt.add(new THREE.Mesh(
-      geometry,
-      bendMaterial(
-        new THREE.MeshStandardMaterial({ map: toTexture(canvas), alphaTest: 0.45, roughness: 0.82, side: THREE.DoubleSide }),
-        skirtBend,
-        skirtWeight(spec.hemY),
-      ),
-    ));
   },
-  extraFiles: ['men belt.png'],
+  extraFiles: [],
 };
 
 const LADY_LOOK: Look = {
-  torso: { file: 'lady upperbody.png', scale: 2, scaleY: 1.56, ax: 0.5, ay: 0.98, y: 4, depth: 0.6, back: [['#15703f', 0.74], ['#f3c588', 1]] },
+  torso: { file: 'lady upperbody.png', scale: 1.8, scaleY: 1.56, ax: 0.5, ay: 0.98, y: 4, depth: 0.6, back: [['#15703f', 0.74], ['#f3c588', 1]] },
   bones: [
     { file: 'lady arm biceps.png', scale: 0.315, top: [0.7, 0.1], end: [0.42, 0.93], depth: 0.95 },
     { file: 'lady arm forearms.png', scale: 0.37, top: [0.45, 0.15], end: [0.5, 0.95], depth: 0.95 },
@@ -535,9 +520,10 @@ class PuppetView {
   private neck = new THREE.Group();
   private skirtBend = makeBend();
   private veilBend = makeBend();
-  private arms: { pieces: THREE.Mesh[]; lengths: number[]; shoulder: 'ls' | 'rs'; elbow: 'le' | 're'; wrist: 'lh' | 'rh'; mirror: number }[] = [];
+  private arms: { pieces: THREE.Mesh[]; joint: THREE.Mesh; lengths: number[]; shoulder: 'ls' | 'rs'; elbow: 'le' | 're'; wrist: 'lh' | 'rh'; mirror: number }[] = [];
   private strings: THREE.Mesh[] = [];
   private shadow: THREE.Mesh;
+  private torsoHalf: (y: number) => number = () => 0;
 
   constructor(scene: THREE.Scene, puppet: Puppet, look: Look) {
     this.puppet = puppet;
@@ -569,6 +555,7 @@ class PuppetView {
     await Promise.all(files.map(async (f) => { images.set(f, await loadImage(f)); }));
 
     const torsoHalfAt = this.buildTorso(images.get(look.torso.file)!);
+    this.torsoHalf = torsoHalfAt;
     look.buildWaist(this.body, this.skirt, torsoHalfAt, look.torso.depth, images, spec, this.skirtBend);
     this.buildSkirt();
     look.buildHead(this.head, this.neck, this.veilBend);
@@ -580,7 +567,13 @@ class PuppetView {
         this.root.add(mesh);
         return mesh;
       });
-      this.arms.push({ pieces, lengths: limbs.map((l) => l.length), shoulder, elbow, wrist, mirror });
+      // A ball at the shoulder joint, so there is no gap between the arm and the chest; it wears the torso pattern
+      const jointMap = new THREE.Texture(images.get(look.torso.file)!);
+      jointMap.colorSpace = THREE.SRGBColorSpace;
+      jointMap.needsUpdate = true;
+      const joint = ball(cloth(jointMap, { roughness: 0.7 }), 0, 0, 0, 14);
+      this.root.add(joint);
+      this.arms.push({ pieces, joint, lengths: limbs.map((l) => l.length), shoulder, elbow, wrist, mirror });
     }
   }
 
@@ -668,7 +661,7 @@ class PuppetView {
     const [nx, ny] = local(neck);
     this.head.position.set(nx, ny * Math.cos(bow), forward(ny));
     const headLean = Math.atan2(crown.x - neck.x, neck.y - crown.y);
-    this.head.rotation.set(bow + puppet.nod * NOD_ANGLE, 0, -headLean);
+    this.head.rotation.set(bow + puppet.nod * NOD_ANGLE - FACE_UP, 0, -headLean);
     this.neck.position.copy(this.head.position);
     this.neck.rotation.set(bow, 0, -lean);
     this.veilBend.z.value = lean - headLean;
@@ -683,23 +676,43 @@ class PuppetView {
     this.skirtBend.z.value = -lean - sway;
     this.skirtBend.x.value = bow;
 
+    // Above the waist the arms sit against the chest; below it they hang in front of the ghagra.
+    // They blend across the waist so the arm doesn't jump in depth there.
+    // An arm that swings across the chest comes forward, so it stays in front of the body instead of going through it
+    const armZ = (x: number, y: number): number => {
+      const t = clamp(-y / puppet.spec.hemY, 0, 1);
+      const skirtZ = skirtRadius(puppet.spec, t) * 1.03 * (1 + 0.3 * flare) + ARM_CLEARANCE;
+      const chest = clamp((y + 40) / 80, 0, 1);
+      const across = clamp(1 - Math.abs(x) / Math.max(this.torsoHalf(y), 1), 0, 1);
+      return skirtZ + (ARM_CHEST_Z + ARM_CROSS_Z * across - skirtZ) * chest + forward(Math.max(y, 0));
+    };
+
     for (const arm of this.arms) {
       const points = [local(J[arm.shoulder]), local(J[arm.elbow]), local(J[arm.wrist])];
-      let angle = 0;
       arm.pieces.forEach((piece, i) => {
         const [x, y] = points[i];
+        const z = armZ(x, y);
         let stretch = 1;
         if (i < 2) {
           const [nextX, nextY] = points[i + 1];
           const dx = nextX - x;
           const dy = nextY - y;
-          angle = Math.atan2(dx, -dy);
-          stretch = Math.hypot(dx, dy) / arm.lengths[i];
+          const dz = armZ(nextX, nextY) - z;
+          const flat = Math.hypot(dx, dy) || 1e-6;
+          stretch = Math.hypot(flat, dz) / arm.lengths[i];
+          // Swing in the picture plane, then tip forward towards the next joint
+          armTurn.setFromAxisAngle(FLAT_Z, Math.atan2(dx, -dy));
+          armAxis.set(dy / flat, -dx / flat, 0);
+          armTilt.setFromAxisAngle(armAxis, Math.atan2(dz, flat));
+          piece.quaternion.multiplyQuaternions(armTilt, armTurn);
+        } else {
+          piece.quaternion.copy(arm.pieces[1].quaternion);
         }
-        piece.position.set(x, y, forward(Math.max(y, 0)));
-        piece.rotation.set(0, 0, angle);
+        piece.position.set(x, y, z);
         piece.scale.set(arm.mirror, stretch, 1);
       });
+      const [sx, sy] = points[0];
+      arm.joint.position.set(sx, sy, armZ(sx, sy));
     }
 
     this.root.updateMatrixWorld(true);
@@ -709,8 +722,8 @@ class PuppetView {
     const line = new THREE.Vector3();
     const ends: { from: () => void; anchor: 'head' | 'left' | 'right' | 'waist' }[] = [
       { from: () => this.head.localToWorld(attach.set(0, look.headTop, 0)), anchor: 'head' },
-      { from: () => this.root.localToWorld(attach.set(...local(J.lh), 0)), anchor: 'left' },
-      { from: () => this.root.localToWorld(attach.set(...local(J.rh), 0)), anchor: 'right' },
+      { from: () => this.root.localToWorld(attach.set(...local(J.lh), armZ(...local(J.lh)))), anchor: 'left' },
+      { from: () => this.root.localToWorld(attach.set(...local(J.rh), armZ(...local(J.rh)))), anchor: 'right' },
       { from: () => this.body.localToWorld(attach.set(0, 30, -50)), anchor: 'waist' },
     ];
     ends.forEach(({ from, anchor }, i) => {
@@ -733,20 +746,27 @@ class PuppetView {
 
 /* ---------- The stage's 3D layer ---------- */
 
+// Resolution steps the renderer falls back through when frames run long (software rendering is slow)
+const RENDER_SCALES = [1, 0.75, 0.5];
+const SLOW_FRAME_MS = 24;
+const SLOW_FRAMES_BEFORE_DROP = 30;
+
 export class PuppetRenderer {
   readonly canvas: HTMLCanvasElement;
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
   private views: PuppetView[] = [];
+  private level = 0;
+  private slowFrames = 0;
 
   constructor() {
-    const { width, height } = CONFIG.puppetCanvas;
-    this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, powerPreference: 'low-power' });
     this.renderer.setPixelRatio(1);
-    this.renderer.setSize(width, height, false);
+    this.resize();
     this.renderer.setClearColor(0x000000, 0);
     this.canvas = this.renderer.domElement;
+    const { width, height } = CONFIG.puppetCanvas;
 
     // Sees the z = 0 plane exactly as the old flat canvas, so the physics' pixel positions still line up with the stage
     const fov = THREE.MathUtils.radToDeg(2 * Math.atan(height / 2 / CAMERA_DISTANCE));
@@ -766,6 +786,25 @@ export class PuppetRenderer {
     const view = new PuppetView(this.scene, puppet, kind === 'man' ? MAN_LOOK : LADY_LOOK);
     await view.build();
     this.views.push(view);
+  }
+
+  // The CSS size stays put; only the drawing buffer shrinks, so the stage layout does not move
+  private resize(): void {
+    const { width, height } = CONFIG.puppetCanvas;
+    const scale = RENDER_SCALES[this.level];
+    this.renderer.setSize(width * scale, height * scale, false);
+  }
+
+  // Called once per frame with the time since the last one. Drops resolution after sustained slow frames.
+  adapt(frameMs: number): void {
+    if (frameMs < SLOW_FRAME_MS) {
+      this.slowFrames = Math.max(0, this.slowFrames - 1);
+      return;
+    }
+    if (++this.slowFrames < SLOW_FRAMES_BEFORE_DROP || this.level === RENDER_SCALES.length - 1) return;
+    this.slowFrames = 0;
+    this.level++;
+    this.resize();
   }
 
   render(): void {

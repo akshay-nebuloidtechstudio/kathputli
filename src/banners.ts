@@ -7,6 +7,8 @@ const HOLD_SECONDS = 0.35;
 const STEP_TIMEOUT_SECONDS = 9;
 const CHEER_SECONDS = 1.1;
 const FINALE_SECONDS = 4;
+// Tracking drops out for moments; only a longer gap means the player really left
+const HANDS_GONE_SECONDS = 2.5;
 
 interface GuideRow { finger: Finger; name: Key; does: Key; }
 
@@ -105,9 +107,10 @@ export class DanceCoach {
   private cheer = 0;
   private finale = 0;
   private dancing = false;
+  private gone = 0;
 
-  constructor(stage: HTMLElement) {
-    const panel = el('aside', 'banner banner-left', stage);
+  constructor(parent: HTMLElement) {
+    const panel = el('aside', 'banner banner-left', parent);
     el('div', 'banner-title', panel, 'dance.title');
 
     const now = el('div', 'dance-now', panel);
@@ -152,6 +155,15 @@ export class DanceCoach {
     });
   }
 
+  // Back to the invitation, ready for the next player
+  reset(): void {
+    this.finale = 0;
+    this.cheer = 0;
+    this.gone = 0;
+    this.dancing = false;
+    this.showAttract();
+  }
+
   update(hands: HandPose[], dt: number): DanceEvent {
     if (this.finale > 0) {
       this.finale -= dt;
@@ -163,12 +175,14 @@ export class DanceCoach {
     }
 
     if (hands.length === 0) {
-      if (this.dancing) {
+      this.gone += dt;
+      if (this.dancing && this.gone >= HANDS_GONE_SECONDS) {
         this.dancing = false;
         this.showAttract();
       }
       return null;
     }
+    this.gone = 0;
 
     if (!this.dancing) {
       this.dancing = true;
@@ -204,7 +218,8 @@ export class DanceCoach {
     }
     if (passed) {
       this.cheer = CHEER_SECONDS;
-      this.showWords('dance.cheer', null);
+      // Says what comes next, so the panel is never left without an instruction
+      this.showWords('dance.cheer', STEPS[this.index].name);
       this.markRows(this.index);
       return 'step';
     }

@@ -1,27 +1,27 @@
-// The footer sits above every screen, so the language button is always there.
+// The footer sits above every screen: Back on the left while a session runs, language on the right.
 
 import { LANGUAGES, getLang, setKey, setLang, t } from './i18n';
-
-const CAMERA_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-  <circle cx="12" cy="13" r="4"/>
-</svg>`;
 
 const GLOBE_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
   <circle cx="12" cy="12" r="10"/>
   <path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/>
 </svg>`;
 
-export function createFooter(root: HTMLElement): void {
+export interface Footer {
+  // During a session the language button is locked, so only hands can change the stage
+  setSession(active: boolean): void;
+}
+
+export function createFooter(root: HTMLElement, onBack: () => void): Footer {
   const footer = document.createElement('footer');
   footer.className = 'site-footer';
 
-  const privacy = document.createElement('div');
-  privacy.className = 'footer-privacy';
-  privacy.innerHTML = CAMERA_ICON;
-  const privacyText = document.createElement('span');
-  setKey(privacyText, 'footer.privacy');
-  privacy.append(privacyText);
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'back-button';
+  back.hidden = true;
+  setKey(back, 'back');
+  back.addEventListener('click', onBack);
 
   const language = document.createElement('div');
   language.className = 'footer-language';
@@ -87,12 +87,15 @@ export function createFooter(root: HTMLElement): void {
   });
 
   language.append(menu, button);
-
-  const eventName = document.createElement('div');
-  eventName.className = 'footer-event';
-  setKey(eventName, 'footer.event');
-
-  footer.append(privacy, language, eventName);
+  footer.append(back, language);
   root.append(footer);
   refresh();
+
+  return {
+    setSession(active: boolean): void {
+      back.hidden = !active;
+      footer.classList.toggle('is-locked', active);
+      setOpen(false);
+    },
+  };
 }

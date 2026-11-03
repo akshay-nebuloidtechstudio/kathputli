@@ -11,6 +11,7 @@ export interface HandPose {
   armLeft: number;      // the finger on the left of the screen, thumb or little finger
   armRight: number;
   pinch: number;
+  size: number;         // palm size on screen; the bigger, the closer to the camera
 }
 
 export const FINGER_COLOR: Record<Finger, string> = {
@@ -24,7 +25,9 @@ const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,
 const TIPS: [Finger, number][] = [['thumb', 4], ['index', 8], ['middle', 12], ['ring', 16], ['pinky', 20]];
 const SIDE_COLOR: Record<Side, string> = { left: '#e8771a', right: '#d6336c' };
 
-const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
+const DETECT_MS = 40;
+
+const clamp01 =(v: number): number => Math.max(0, Math.min(1, v));
 
 function toPose(lm: NormalizedLandmark[], aspect: number): HandPose {
   const pt = (i: number): [number, number] => [(1 - lm[i].x) * aspect, lm[i].y];
@@ -48,6 +51,7 @@ function toPose(lm: NormalizedLandmark[], aspect: number): HandPose {
     armLeft: thumbOnLeft ? thumb : pinky,
     armRight: thumbOnLeft ? pinky : thumb,
     pinch: dist(pt(4), pt(8)) / size,
+    size,
   };
 }
 
@@ -59,7 +63,8 @@ function sidesOf(landmarks: NormalizedLandmark[][]): Side[] {
 }
 
 export class HandTracker {
-  async start(parent: HTMLElement, onHand: (side: Side, pose: HandPose) => void): Promise<void> {
+  // Reports the two hands closest to the camera each frame, so people standing behind are ignored
+  async start(parent: HTMLElement, onFrame: (hands: Partial<Record<Side, HandPose>>) => void): Promise<void> {
     const vision = await FilesetResolver.forVisionTasks(WASM);
     const options = (delegate: 'GPU' | 'CPU') => ({
       baseOptions: { modelAssetPath: MODEL, delegate },
@@ -88,19 +93,29 @@ export class HandTracker {
     overlay.width = 320;
     overlay.height = 240;
     let lastTime = -1;
+    let lastDetect = -Infinity;
 
     const tick = (now: number): void => {
       requestAnimationFrame(tick);
+      // Hand detection runs on the main thread, so it is capped at about 25 a second to leave room for the stage
+      if (now - lastDetect < DETECT_MS) return;
       if (video.readyState < 2 || video.currentTime === lastTime) return;
       lastTime = video.currentTime;
+      lastDetect = now;
 
       const res = landmarker.detectForVideo(video, now);
-      const sides = sidesOf(res.landmarks);
       const aspect = video.videoWidth / video.videoHeight;
+      const closest = res.landmarks
+        .map((lm) => ({ lm, pose: toPose(lm, aspect) }))
+        .sort((a, b) => b.pose.size - a.pose.size)
+        .slice(0, 2);
+      const sides = sidesOf(closest.map((c) => c.lm));
+      const hands: Partial<Record<Side, HandPose>> = {};
+      closest.forEach((c, n) => { hands[sides[n]] = c.pose; });
+      onFrame(hands);
 
       octx.clearRect(0, 0, overlay.width, overlay.height);
-      res.landmarks.forEach((lm, i) => {
-        onHand(sides[i], toPose(lm, aspect));
+      closest.forEach(({ lm }, i) => {
         const X = (n: number): number => (1 - lm[n].x) * overlay.width;
         const Y = (n: number): number => lm[n].y * overlay.height;
         octx.strokeStyle = SIDE_COLOR[sides[i]];
