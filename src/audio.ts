@@ -3,6 +3,14 @@ const loop = new Audio('/audio/loop.mp3');
 loop.loop = true;
 loop.volume = 0.5;
 
+export function isMuted(): boolean {
+  return loop.muted;
+}
+
+export function setMuted(muted: boolean): void {
+  loop.muted = muted;
+}
+
 export function unlockAudio(): void {
   if (!ctx) ctx = new AudioContext();
   if (ctx.state === 'suspended') void ctx.resume();

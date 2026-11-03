@@ -194,6 +194,14 @@ body { display: flex; align-items: center; justify-content: center; }
 .site-footer { left: 0; right: 0; bottom: 0; height: 5.8%; padding: 0 1.2cqw; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; gap: 1cqw; color: #cfc4b0; font-size: 0.95cqw; background: linear-gradient(to top, rgba(8, 4, 6, 0.95), rgba(8, 4, 6, 0.72)); border-top: 1px solid rgba(245, 166, 35, 0.35); z-index: 1100; }
 .back-button { padding: 0.35cqw 1cqw; font: inherit; font-weight: 700; color: #f7efe0; background: transparent; border: 1px solid #f5a623; border-radius: 2cqw; cursor: pointer; }
 .back-button:hover { background: rgba(245, 166, 35, 0.2); }
+/* Hidden Back keeps its space, so the language button does not move */
+.back-button[hidden] { display: inline-block; visibility: hidden; }
+.footer-left { position: relative; display: flex; }
+.footer-right { display: flex; align-items: center; gap: 1cqw; }
+.sound-button { width: 2.6cqw; height: 2.6cqw; display: flex; align-items: center; justify-content: center; padding: 0; color: #f7efe0; background: transparent; border: 1px solid #f5a623; border-radius: 50%; cursor: pointer; }
+.sound-button:hover { background: rgba(245, 166, 35, 0.2); }
+.sound-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.sound-button svg { width: 1.3cqw; height: 1.3cqw; }
 .back-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .site-footer.is-locked .footer-language { pointer-events: none; opacity: 0.35; }
 .session-timer { top: 2%; right: 2%; min-width: 3.2cqw; padding: 0.3cqw 0.8cqw; box-sizing: border-box; text-align: center; font-family: 'Yatra One', serif; font-size: 2cqw; line-height: 1.2; color: #ffd27a; background: rgba(14, 8, 12, 0.72); border: 1px solid rgba(245, 166, 35, 0.6); border-radius: 0.6cqw; z-index: 10; }

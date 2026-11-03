@@ -1,10 +1,19 @@
 // The footer sits above every screen: Back on the left while a session runs, language on the right.
 
 import { LANGUAGES, getLang, setKey, setLang, t } from './i18n';
+import { isMuted, setMuted } from './audio';
 
 const GLOBE_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
   <circle cx="12" cy="12" r="10"/>
   <path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/>
+</svg>`;
+
+const SOUND_ON_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+  <path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>
+</svg>`;
+
+const SOUND_OFF_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+  <path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M22 9l-6 6M16 9l6 6"/>
 </svg>`;
 
 export interface Footer {
@@ -16,12 +25,32 @@ export function createFooter(root: HTMLElement, onBack: () => void): Footer {
   const footer = document.createElement('footer');
   footer.className = 'site-footer';
 
+  // The left group always keeps its width, so the language button stays on the right on every screen
+  const left = document.createElement('div');
+  left.className = 'footer-left';
+
   const back = document.createElement('button');
   back.type = 'button';
   back.className = 'back-button';
   back.hidden = true;
   setKey(back, 'back');
   back.addEventListener('click', onBack);
+
+  // Sound sits just left of the language button, on the right
+  const sound = document.createElement('button');
+  sound.type = 'button';
+  sound.className = 'sound-button';
+  sound.setAttribute('aria-label', 'Sound');
+  const paintSound = (): void => {
+    sound.innerHTML = isMuted() ? SOUND_OFF_ICON : SOUND_ON_ICON;
+    sound.setAttribute('aria-pressed', String(isMuted()));
+  };
+  sound.addEventListener('click', () => {
+    setMuted(!isMuted());
+    paintSound();
+  });
+  paintSound();
+  left.append(back);
 
   const language = document.createElement('div');
   language.className = 'footer-language';
@@ -87,7 +116,10 @@ export function createFooter(root: HTMLElement, onBack: () => void): Footer {
   });
 
   language.append(menu, button);
-  footer.append(back, language);
+  const right = document.createElement('div');
+  right.className = 'footer-right';
+  right.append(sound, language);
+  footer.append(left, right);
   root.append(footer);
   refresh();
 
