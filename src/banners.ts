@@ -83,6 +83,12 @@ export class FingerGuide {
     const words = el('div', 'guide-words', pinch);
     el('div', 'guide-name', words, 'guide.pinch');
     el('div', 'guide-does', words, 'guide.pinch.does');
+    const circle = el('div', 'guide-row', panel);
+    circle.style.setProperty('--finger', FINGER_COLOR.index);
+    el('i', 'guide-dot', circle);
+    const circleWords = el('div', 'guide-words', circle);
+    el('div', 'guide-name', circleWords, 'guide.circle');
+    el('div', 'guide-does', circleWords, 'guide.circle.does');
     el('div', 'guide-note', panel, 'guide.hands');
   }
 

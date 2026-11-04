@@ -22,6 +22,8 @@ const EN = {
   'guide.pinky.does': 'Other arm',
   'guide.pinch': 'Pinch',
   'guide.pinch.does': 'Spin',
+  'guide.circle': 'Open and close hand 3 times',
+  'guide.circle.does': 'Both puppets circle',
   'guide.hands': 'Left hand works him, right hand works her',
 
   'dance.title': 'Dance Along',

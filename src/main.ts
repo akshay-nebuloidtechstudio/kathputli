@@ -13,6 +13,13 @@ const MAX_DROP = 40;
 const SESSION_SECONDS = 60;
 // A hand this much smaller than the player's belongs to someone standing further back
 const OWNER_MIN_SIZE = 0.6;
+// Open and close the hand three times within this window to start the circle dance
+const OPEN_WINDOW_MS = 4000;
+const CIRCLE_SECONDS = 3.2;
+const CIRCLE_CENTRE_X = 800;   // midpoint between the two puppets' homes
+const CIRCLE_RADIUS = 260;     // half the gap between the two puppets' homes
+const CIRCLE_HEIGHT = 60;
+let circleStart = -Infinity;
 
 interface Session {
   endsAt: number;
@@ -51,10 +58,32 @@ function handToPose(rig: Rig, hand: HandPose): Pose {
   return {
     cx: clamp(800 + (hand.cx - 0.5) * 1600 * 1.35, rig.rangeX[0], rig.rangeX[1]),
     cy: clamp(home.y + (hand.cy - 0.6) * 900, home.y - MAX_JUMP, home.y + MAX_DROP),
-    armLeft: hand.armLeft,
-    armRight: hand.armRight,
+    // Thumb and little finger work the arms inverted: a finger held up lowers the arm, a folded finger raises it
+    armLeft: 1 - hand.armLeft,
+    armRight: 1 - hand.armRight,
     head: hand.fingers.middle,
     waist: hand.fingers.ring,
+  };
+}
+
+// Average straightness of the four long fingers: near 0 for a closed fist, near 1 for an open hand
+function handOpen(hand: HandPose): number {
+  const f = hand.fingers;
+  return (f.index + f.middle + f.ring + f.pinky) / 4;
+}
+
+// Both puppets walk round each other and end where they started. The man (dir -1) starts on the left, the lady on the right
+function circlePose(rig: Rig, now: number): Pose {
+  const { home } = rig.puppet;
+  const p = (now - circleStart) / (CIRCLE_SECONDS * 1000);
+  const angle = Math.PI + p * Math.PI * 2 + (rig.dir < 0 ? 0 : Math.PI);
+  return {
+    cx: CIRCLE_CENTRE_X + CIRCLE_RADIUS * Math.cos(angle),
+    cy: home.y - CIRCLE_HEIGHT * Math.sin(angle),
+    armLeft: 0,
+    armRight: 0,
+    head: 1,
+    waist: 1,
   };
 }
 
@@ -65,7 +94,8 @@ function spin(rig: Rig, now: number): void {
 function updateRig(rig: Rig, now: number, t: number, dt: number): boolean {
   const { puppet } = rig;
   const live = rig.hand !== null && now - rig.handTime < HAND_TIMEOUT_MS;
-  const pose = live ? handToPose(rig, rig.hand!) : demoPose(rig, t);
+  const circling = now - circleStart < CIRCLE_SECONDS * 1000;
+  const pose = circling ? circlePose(rig, now) : live ? handToPose(rig, rig.hand!) : demoPose(rig, t);
 
   if (live) {
     const { pinch } = rig.hand!;
@@ -82,7 +112,7 @@ function updateRig(rig: Rig, now: number, t: number, dt: number): boolean {
   }
 
   // Reduced sensitivity: changed from 14 to 8 for live tracking
-  puppet.follow(pose, 1 - Math.exp(-dt * (live ? 8 : 10)));
+  puppet.follow(pose, 1 - Math.exp(-dt * (circling ? 25 : live ? 8 : 10)));
   puppet.updateTwirl(now);
   return live;
 }
@@ -90,8 +120,8 @@ function updateRig(rig: Rig, now: number, t: number, dt: number): boolean {
 async function main(): Promise<void> {
   const stageRoot = document.getElementById('stage') as HTMLElement;
 
-  const man = new Puppet(MAN, 470);
-  const lady = new Puppet(LADY, 1130);
+  const man = new Puppet(MAN, 540);
+  const lady = new Puppet(LADY, 1060);
   const renderer = new PuppetRenderer();
   await Promise.all([renderer.add(man, 'man'), renderer.add(lady, 'lady')]);
   await createStage(stageRoot, renderer.canvas);
@@ -107,8 +137,8 @@ async function main(): Promise<void> {
     puppet, rangeX, phase, dir, nextTwirl, hand: null, handTime: -Infinity,
   });
   const rigs: Record<Side, Rig> = {
-    left: makeRig(man, [300, 700], 1.3, -1, 8),
-    right: makeRig(lady, [900, 1300], 0, 1, 4.5),
+    left: makeRig(man, [400, 700], 1.3, -1, 8),
+    right: makeRig(lady, [900, 1200], 0, 1, 4.5),
   };
 
   const timer = document.createElement('div');
@@ -160,6 +190,9 @@ async function main(): Promise<void> {
     })
     .catch((err: unknown) => console.error('Hand tracking unavailable:', err));
 
+  // Times of each open hand after a closed one; three in the window start the circle
+  const opens: number[] = [];
+  let wasClosed = false;
   let last = performance.now();
   let acc = 0;
   let t = 0;
@@ -179,6 +212,19 @@ async function main(): Promise<void> {
     const liveRight = updateRig(rigs.right, now, t, dt);
     const liveHands = [liveLeft ? rigs.left.hand : null, liveRight ? rigs.right.hand : null]
       .filter((h): h is HandPose => h !== null);
+
+    const open = liveHands.length > 0 ? Math.max(...liveHands.map(handOpen)) : 0;
+    if (open < 0.3) {
+      wasClosed = true;
+    } else if (open > 0.7 && wasClosed) {
+      wasClosed = false;
+      opens.push(now);
+    }
+    while (opens.length > 0 && now - opens[0] > OPEN_WINDOW_MS) opens.shift();
+    if (opens.length >= 3 && now - circleStart > CIRCLE_SECONDS * 1000) {
+      circleStart = now;
+      opens.length = 0;
+    }
 
     guide.show(liveHands[0] ?? null);
     const event = coach.update(liveHands, dt);

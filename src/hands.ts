@@ -40,7 +40,9 @@ function toPose(lm: NormalizedLandmark[], aspect: number): HandPose {
     const ratio = dist(pt(tip), wrist) / Math.max(dist(pt(knuckle), wrist), 0.001);
     return clamp01((ratio - 1.15) / 0.6);
   };
-  const thumb = clamp01((dist(pt(4), pt(5)) / size - 0.4) / 0.5);
+  // The thumb is straight when its tip is as far from the base as the joints add up to; a folded thumb bends and reads lower
+  const thumbLength = dist(pt(1), pt(2)) + dist(pt(2), pt(3)) + dist(pt(3), pt(4));
+  const thumb = clamp01((dist(pt(1), pt(4)) / Math.max(thumbLength, 0.001) - 0.75) / 0.2);
   const pinky = straight(20, 17);
   const thumbOnLeft = pt(2)[0] < pt(17)[0];
 

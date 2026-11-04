@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-03T16:10:00.000Z",
+  "title": "Design System: Kathputli",
+  "extensions": {
+    "colorMeta": {
+      "night-black": { "role": "neutral", "displayName": "Night Black", "canonical": "#000000", "tonalRamp": ["#000000", "#262626", "#444444", "#666666", "#888888", "#aaaaaa", "#cccccc", "#eeeeee"] },
+      "shade-deep": { "role": "neutral", "displayName": "Shade Deep", "canonical": "#080406", "tonalRamp": ["#0c0b0b", "#272426", "#464043", "#675f63", "#878084", "#a8a3a6", "#cbc8ca", "#efeeee"] },
+      "shade-plum": { "role": "neutral", "displayName": "Shade Plum", "canonical": "#0e080c", "tonalRamp": ["#0c0a0c", "#282426", "#464044", "#675e64", "#878084", "#a8a3a7", "#cbc8ca", "#efeeef"] },
+      "menu-brown-black": { "role": "neutral", "displayName": "Menu Brown Black", "canonical": "#1a1014", "tonalRamp": ["#0d0a0b", "#292325", "#483f42", "#6a5d62", "#8a7f83", "#aba2a5", "#ccc7c9", "#efeeee"] },
+      "lamp-amber": { "role": "primary", "displayName": "Lamp Amber", "canonical": "#f5a623", "tonalRamp": ["#170700", "#3c1c00", "#673300", "#944d00", "#af7511", "#c79c65", "#dec5a4", "#f5ede3"] },
+      "lamp-amber-bright": { "role": "primary", "displayName": "Lamp Amber Bright", "canonical": "#ffbc47", "tonalRamp": ["#150800", "#391e00", "#623700", "#8e5200", "#a9781c", "#c29f68", "#dbc6a6", "#f4ede4"] },
+      "lamp-gold-light": { "role": "primary", "displayName": "Lamp Gold Light", "canonical": "#ffd27a", "tonalRamp": ["#120900", "#342100", "#593c00", "#815900", "#9d7d3c", "#b9a276", "#d6c7ad", "#f2eee6"] },
+      "ink-on-amber": { "role": "neutral", "displayName": "Ink on Amber", "canonical": "#1a0a00", "tonalRamp": ["#0f0a07", "#2c231b", "#4e3f32", "#715d4b", "#907f70", "#afa298", "#cfc7c1", "#f0eeec"] },
+      "cream-text": { "role": "neutral", "displayName": "Cream Text", "canonical": "#f7efe0", "tonalRamp": ["#0c0b08", "#28251f", "#464138", "#676054", "#878277", "#a9a49d", "#cbc9c4", "#efeeed"] },
+      "soft-cream-text": { "role": "neutral", "displayName": "Soft Cream Text", "canonical": "#cfc4b0", "tonalRamp": ["#0d0b07", "#29241c", "#484134", "#6a604e", "#898173", "#aaa49a", "#ccc9c2", "#efeeec"] },
+      "focus-white": { "role": "neutral", "displayName": "Focus White", "canonical": "#ffffff", "tonalRamp": ["#0c0c0c", "#282828", "#464646", "#676767", "#878787", "#a8a8a8", "#cbcbcb", "#efefef"] },
+      "finger-pink": { "role": "accent", "displayName": "Finger Pink", "canonical": "#ff7fae", "tonalRamp": ["#1a020b", "#430d24", "#711c41", "#a32d60", "#be5f81", "#d48da4", "#e7bbc9", "#f8eaee"] },
+      "finger-marigold": { "role": "accent", "displayName": "Finger Marigold", "canonical": "#f4a81d", "tonalRamp": ["#160700", "#3c1c00", "#663400", "#934e00", "#ae750a", "#c69d64", "#dec5a4", "#f5ede3"] },
+      "finger-teal": { "role": "accent", "displayName": "Finger Teal", "canonical": "#7fd9c4", "tonalRamp": ["#000f0b", "#002d25", "#014e41", "#017260", "#4e9182", "#83b0a4", "#b5d0c9", "#e8f1ee"] },
+      "finger-cream": { "role": "accent", "displayName": "Finger Cream", "canonical": "#efe4cc", "tonalRamp": ["#0d0b07", "#29251b", "#484132", "#6a604c", "#898271", "#aaa498", "#ccc9c1", "#efeeec"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "The product title on the start screen only." },
+      "title": { "displayName": "Title", "purpose": "Panel headings in the finger guide and the circle-dance headline." },
+      "body": { "displayName": "Body", "purpose": "The start-screen tagline. Short sentences, read from a distance." },
+      "label": { "displayName": "Label", "purpose": "Finger names, button labels and the language name." }
+    },
+    "shadows": [
+      { "name": "lamp-glow", "value": "0 0 30px rgba(245, 166, 35, 0.5)", "purpose": "Resting glow on the Play button." },
+      { "name": "lamp-glow-hover", "value": "0 0 50px rgba(245, 166, 35, 0.7)", "purpose": "Hover glow on the Play button." },
+      { "name": "title-glow", "value": "0 0 40px rgba(245, 166, 35, 0.4)", "purpose": "Text glow on the product title (text-shadow)." },
+      { "name": "menu-lift", "value": "0 0.5cqw 1.5cqw rgba(0, 0, 0, 0.6)", "purpose": "Lifts the open language menu off the footer. The only drop shadow." }
+    ],
+    "motion": [
+      { "name": "press", "value": "transform 0.15s ease", "purpose": "Play button hover and press." },
+      { "name": "spin-idle", "value": "12s linear infinite", "purpose": "Dashed ring around the Play button. Off under reduced motion." },
+      { "name": "fade-out", "value": "0.5s ease forwards", "purpose": "Start screen fades out when the session starts." },
+      { "name": "menu-rise", "value": "0.14s ease-out", "purpose": "Language menu rises into place. Off under reduced motion." },
+      { "name": "meter", "value": "width 0.08s linear", "purpose": "Finger guide meter fill." }
+    ]
+  },
+  "components": [
+    {
+      "name": "Play Button",
+      "kind": "button",
+      "refersTo": "button-play",
+      "description": "The circular start control on the start screen.",
+      "html": "<button class=\"ds-play\"><span class=\"ds-play-label\">Play</span></button>",
+      "css": ".ds-play { width: 180px; height: 180px; border: 0; border-radius: 50%; background: #f5a623; color: #1a0a00; box-shadow: 0 0 30px rgba(245, 166, 35, 0.5); font: inherit; cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease; } .ds-play:hover { transform: scale(1.05); box-shadow: 0 0 50px rgba(245, 166, 35, 0.7); } .ds-play:active { transform: scale(0.97); } .ds-play:focus-visible { outline: 3px solid #ffffff; outline-offset: 6px; } .ds-play-label { font-family: 'Rajdhani', sans-serif; font-size: 30px; font-weight: 700; line-height: 1.1; }"
+    },
+    {
+      "name": "Language Button",
+      "kind": "button",
+      "refersTo": "button-language",
+      "description": "Opens the language menu in the footer.",
+      "html": "<button class=\"ds-lang\">English <span aria-hidden=\"true\">▲</span></button>",
+      "css": ".ds-lang { display: flex; align-items: center; gap: 0.45em; padding: 0.45em 1em; font-size: 26px; border: 0; border-radius: 999px; background: #f5a623; color: #1a0a00; font: inherit; font-weight: 700; cursor: pointer; } .ds-lang:hover { background: #ffbc47; } .ds-lang:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }"
+    },
+    {
+      "name": "Back Button",
+      "kind": "button",
+      "refersTo": "button-back",
+      "description": "Returns from a running session. Keeps its space when hidden.",
+      "html": "<button class=\"ds-back\">Back</button>",
+      "css": ".ds-back { padding: 0.35em 1em; border: 1px solid #f5a623; border-radius: 999px; background: transparent; color: #f7efe0; font: inherit; font-weight: 700; cursor: pointer; } .ds-back:hover { background: rgba(245, 166, 35, 0.2); } .ds-back:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }"
+    },
+    {
+      "name": "Finger Row",
+      "kind": "custom",
+      "refersTo": "panel-banner",
+      "description": "One finger and what it does, inside the finger guide panel.",
+      "html": "<div class=\"ds-finger\"><i class=\"ds-finger-dot\"></i><div><div class=\"ds-finger-name\">Middle finger</div><div class=\"ds-finger-does\">Head</div></div></div>",
+      "css": ".ds-finger { display: flex; gap: 0.5em; align-items: flex-start; padding-top: 0.5em; border-top: 1px solid rgba(247, 239, 224, 0.14); color: #f7efe0; font-family: 'Rajdhani', sans-serif; } .ds-finger-dot { flex: none; width: 0.8em; height: 0.8em; margin-top: 0.25em; border-radius: 50%; background: #f4a81d; } .ds-finger-name { font-size: 16px; font-weight: 700; line-height: 1.25; } .ds-finger-does { font-size: 15px; font-weight: 700; color: #f4a81d; line-height: 1.3; }"
+    },
+    {
+      "name": "Start Card",
+      "kind": "card",
+      "refersTo": "panel-banner",
+      "description": "The tagline card on the start screen.",
+      "html": "<div class=\"ds-card\">Make the puppet dance with your hands</div>",
+      "css": ".ds-card { padding: 1em 2.5em; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; background: rgba(255, 255, 255, 0.07); color: #e8e8e8; font-family: 'Rajdhani', sans-serif; font-size: 20px; font-weight: 500; text-align: center; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Lit Shrine",
+    "overview": "A visitor steps into a dim tent. One warm lamp is the only light on the controls, and the two puppets on the stage are the only bright things in the room. Everything else recedes into the dark, so the eye goes to the puppets and to the amber that says this one is yours to move. The shipped interface is dark with amber as its only accent. The brief asks for something more clearly rooted in Rajasthan; jharokha arches and carved stone are the confirmed reference and are not yet built into the shell.",
+    "keyCharacteristics": [
+      "One warm lamp: amber is the only interface accent.",
+      "Dark tent, bright stage: the controls sit in shadow and the puppets carry the light.",
+      "Flat by default: depth comes from glow on lit things, not from drop shadows.",
+      "Short, readable words in Rajdhani and Yatra One.",
+      "Round controls, like lamp glass."
+    ],
+    "rules": [
+      { "name": "The One Lamp Rule", "body": "Amber is the only accent on the interface. The finger colours appear only where they name a finger, and nowhere else.", "section": "colors" },
+      { "name": "The Joined Letters Rule", "body": "In the Indic scripts, letter-spacing is zero. Spaced letters break apart joined characters, so :root[lang=\"hi\"] clears the spacing.", "section": "typography" },
+      { "name": "The Plain Labels Rule", "body": "Labels are the body face, in sentence or lower case, with no tracked capitals. Words are short enough to read from a step back.", "section": "typography" },
+      { "name": "The Flat Lamp Rule", "body": "Panels and cards are flat at rest. A surface glows only when it is lit or active. The menu lift is the only exception.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep amber as the only accent on the controls (The One Lamp Rule).",
+      "Do keep text short and set in Rajdhani or Yatra One.",
+      "Do give every control a visible white focus ring.",
+      "Do clear letter-spacing for the Indic scripts.",
+      "Do turn off decorative animation when the device asks for reduced motion."
+    ],
+    "donts": [
+      "Don't add a second accent colour to the controls. The finger colours stay in the finger guide.",
+      "Don't put drop shadows on panels or cards at rest.",
+      "Don't use tracked uppercase labels.",
+      "Don't use a plain grey card or a blue primary button.",
+      "Don't redraw or recolour the puppet artwork to match the interface."
+    ]
+  }
+}

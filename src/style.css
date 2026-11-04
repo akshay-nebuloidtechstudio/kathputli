@@ -24,44 +24,6 @@ body { display: flex; align-items: center; justify-content: center; }
   overflow: hidden;
 }
 
-.ss-top-left {
-  position: absolute;
-  top: 3%; left: 3%;
-  display: flex;
-  align-items: center;
-  gap: 0.5em;
-  font-size: clamp(9px, 1.1vw, 13px);
-  color: #aaa;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.ss-status-dot {
-  width: 0.7em; height: 0.7em;
-  background: #2ecc71;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.ss-top-right {
-  position: absolute;
-  top: 3%; right: 3%;
-  display: flex;
-  align-items: center;
-  gap: 0.6em;
-  font-size: clamp(9px, 1.1vw, 13px);
-  color: #aaa;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.ss-badge-outline {
-  border: 1px solid #f5a623;
-  color: #f5a623;
-  padding: 0.3em 0.7em;
-  font-size: clamp(8px, 0.95vw, 11px);
-  letter-spacing: 0.1em;
-  border-radius: 3px;
-}
-
 .ss-title {
   display: flex;
   flex-direction: column;
@@ -78,13 +40,6 @@ body { display: flex; align-items: center; justify-content: center; }
   text-shadow: 0 0 40px rgba(245, 166, 35, 0.4);
   line-height: 1.15;
 }
-.ss-title-sub {
-  font-size: clamp(12px, 1.5vw, 20px);
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: #ccc;
-}
 
 .ss-card {
   background: rgba(255, 255, 255, 0.07);
@@ -100,16 +55,21 @@ body { display: flex; align-items: center; justify-content: center; }
 }
 .ss-btn-wrap {
   position: relative;
-  width: clamp(100px, 14vw, 160px);
-  height: clamp(100px, 14vw, 160px);
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  width: clamp(130px, 20vw, 230px);
+  height: clamp(130px, 20vw, 230px);
   margin-bottom: 2.5%;
   cursor: pointer;
 }
+.ss-btn-wrap:focus-visible { outline: 3px solid #fff; outline-offset: 6px; }
 .ss-btn-ring {
   position: absolute;
-  inset: 0;
+  inset: -5%;
   border-radius: 50%;
-  border: 2px dashed rgba(245, 166, 35, 0.35);
+  border: 2px dashed rgba(245, 166, 35, 0.6);
   animation: ss-spin 12s linear infinite;
 }
 @keyframes ss-spin { to { transform: rotate(360deg); } }
@@ -133,22 +93,18 @@ body { display: flex; align-items: center; justify-content: center; }
 
 .ss-btn-hand  { font-size: clamp(24px, 4vw, 48px); line-height: 1; }
 .ss-btn-label {
-  font-size: clamp(11px, 1.6vw, 19px);
+  font-size: clamp(16px, 2.4vw, 30px);
   font-weight: 700;
   color: #1a0a00;
   line-height: 1.1;
 }
 
-.ss-hint {
-  text-align: center;
-  font-size: clamp(12px, 1.6vw, 19px);
-  font-weight: 700;
-  color: #f5a623;
-  letter-spacing: 0.05em;
-}
-
 #start-screen.fade-out { animation: ss-fadeout 0.5s ease forwards; }
 @keyframes ss-fadeout  { to { opacity: 0; pointer-events: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ss-btn-ring, .language-menu { animation: none; }
+}
 
 /* ── src/hands ─────────────────────────────────────────────────────────── */
 
@@ -175,7 +131,7 @@ body { display: flex; align-items: center; justify-content: center; }
 .guide-note { font-size: 0.82cqw; line-height: 1.3; color: #cfc4b0; text-align: center; padding-top: 0.4cqw; border-top: 1px solid rgba(247, 239, 224, 0.14); }
 
 .dance-now { display: flex; flex-direction: column; align-items: center; gap: 0.3cqw; min-height: 8.5cqw; justify-content: center; padding: 0.7cqw 0.4cqw; box-sizing: border-box; text-align: center; background: rgba(245, 166, 35, 0.14); border: 1px solid rgba(245, 166, 35, 0.55); border-radius: 0.6cqw; }
-.dance-big { font-family: 'Yatra One', serif; font-size: 1.45cqw; line-height: 1.2; color: #ffd27a; }
+.dance-big { font-family: 'Yatra One', serif; font-size: 1.8cqw; line-height: 1.2; color: #ffd27a; }
 .dance-how { font-size: 0.95cqw; font-weight: 500; line-height: 1.3; }
 .dance-fingers { display: flex; gap: 0.35cqw; }
 .dance-fingers .guide-dot { width: 1cqw; height: 1cqw; margin: 0; }
@@ -198,20 +154,20 @@ body { display: flex; align-items: center; justify-content: center; }
 .back-button[hidden] { display: inline-block; visibility: hidden; }
 .footer-left { position: relative; display: flex; }
 .footer-right { display: flex; align-items: center; gap: 1cqw; }
-.sound-button { width: 2.6cqw; height: 2.6cqw; display: flex; align-items: center; justify-content: center; padding: 0; color: #f7efe0; background: transparent; border: 1px solid #f5a623; border-radius: 50%; cursor: pointer; }
+.sound-button { width: 3.2cqw; height: 3.2cqw; display: flex; align-items: center; justify-content: center; padding: 0; color: #f7efe0; background: transparent; border: 1px solid #f5a623; border-radius: 50%; cursor: pointer; }
 .sound-button:hover { background: rgba(245, 166, 35, 0.2); }
 .sound-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.sound-button svg { width: 1.3cqw; height: 1.3cqw; }
+.sound-button svg { width: 1.6cqw; height: 1.6cqw; }
 .back-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .site-footer.is-locked .footer-language { pointer-events: none; opacity: 0.35; }
-.session-timer { top: 2%; right: 2%; min-width: 3.2cqw; padding: 0.3cqw 0.8cqw; box-sizing: border-box; text-align: center; font-family: 'Yatra One', serif; font-size: 2cqw; line-height: 1.2; color: #ffd27a; background: rgba(14, 8, 12, 0.72); border: 1px solid rgba(245, 166, 35, 0.6); border-radius: 0.6cqw; z-index: 10; }
+.session-timer { top: 2%; right: 2%; min-width: 5cqw; padding: 0.5cqw 1cqw; box-sizing: border-box; text-align: center; font-family: 'Yatra One', serif; font-size: 3.4cqw; line-height: 1.2; color: #ffd27a; background: rgba(14, 8, 12, 0.72); border: 1px solid rgba(245, 166, 35, 0.6); border-radius: 0.6cqw; z-index: 10; }
 .session-timer[hidden] { display: none; }
 
 .footer-language { position: relative; }
-.language-button { display: flex; align-items: center; gap: 0.45cqw; padding: 0.35cqw 0.8cqw; font: inherit; font-weight: 700; color: #1a0a00; background: #f5a623; border: 0; border-radius: 2cqw; cursor: pointer; }
+.language-button { display: flex; align-items: center; gap: 0.45cqw; padding: 0.45cqw 1cqw; font: inherit; font-size: 1.35cqw; font-weight: 700; color: #1a0a00; background: #f5a623; border: 0; border-radius: 2cqw; cursor: pointer; }
 .language-button:hover { background: #ffbc47; }
 .language-button:focus-visible, .language-menu button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.language-button svg { width: 1.1cqw; height: 1.1cqw; }
+.language-button svg { width: 1.5cqw; height: 1.5cqw; }
 .language-caret { font-size: 0.6cqw; transition: transform 0.15s ease; }
 .language-button[aria-expanded="true"] .language-caret { transform: rotate(180deg); }
 

@@ -15,12 +15,12 @@ export function createStartScreen(root: HTMLElement, onPlay: () => void): StartS
       <div class="ss-card" data-i18n="start.tagline"></div>
     </div>
 
-    <div class="ss-btn-wrap" id="ss-btn-wrap">
-      <div class="ss-btn-ring"></div>
-      <div class="ss-btn">
+    <button type="button" class="ss-btn-wrap" id="ss-btn-wrap">
+      <span class="ss-btn-ring"></span>
+      <span class="ss-btn">
         <span class="ss-btn-label" data-i18n="start.button"></span>
-      </div>
-    </div>
+      </span>
+    </button>
   `;
   root.appendChild(overlay);
   setLang(getLang());
