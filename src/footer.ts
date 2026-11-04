@@ -107,6 +107,19 @@ export function createFooter(root: HTMLElement, onBack: () => void): Footer {
     menu.append(row);
   }
 
+  // Testing only: 4 clicks on the language button within 2s shows the camera preview
+  const TAP_WINDOW_MS = 2000;
+  const TAPS_TO_SHOW_CAM = 4;
+  let taps: number[] = [];
+  button.addEventListener('click', () => {
+    const now = Date.now();
+    taps = taps.filter((t) => now - t < TAP_WINDOW_MS);
+    taps.push(now);
+    if (taps.length >= TAPS_TO_SHOW_CAM) {
+      taps = [];
+      root.classList.toggle('show-cam');
+    }
+  });
   button.addEventListener('click', () => setOpen(menu.hasAttribute('hidden')));
   document.addEventListener('click', (event) => {
     if (!language.contains(event.target as Node)) setOpen(false);

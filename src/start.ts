@@ -15,6 +15,19 @@ export function createStartScreen(root: HTMLElement, onPlay: () => void): StartS
       <div class="ss-card" data-i18n="start.tagline"></div>
     </div>
 
+    <div class="ss-instructions">
+      <div class="ss-instructions-title" data-i18n="guide.title"></div>
+      <div class="ss-instructions-grid">
+        <div class="ss-instructions-row"><span data-i18n="guide.middle"></span><span data-i18n="guide.middle.does"></span></div>
+        <div class="ss-instructions-row"><span data-i18n="guide.ring"></span><span data-i18n="guide.ring.does"></span></div>
+        <div class="ss-instructions-row"><span data-i18n="guide.thumb"></span><span data-i18n="guide.thumb.does"></span></div>
+        <div class="ss-instructions-row"><span data-i18n="guide.pinky"></span><span data-i18n="guide.pinky.does"></span></div>
+        <div class="ss-instructions-row"><span data-i18n="guide.pinch"></span><span data-i18n="guide.pinch.does"></span></div>
+        <div class="ss-instructions-row"><span data-i18n="guide.circle"></span><span data-i18n="guide.circle.does"></span></div>
+      </div>
+      <div class="ss-instructions-note" data-i18n="guide.hands"></div>
+    </div>
+
     <button type="button" class="ss-btn-wrap" id="ss-btn-wrap">
       <span class="ss-btn-ring"></span>
       <span class="ss-btn">

@@ -53,6 +53,40 @@ body { display: flex; align-items: center; justify-content: center; }
   color: #e8e8e8;
   font-weight: 500;
 }
+.ss-instructions {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 0.8em 1.6em;
+  margin-bottom: 3%;
+  max-width: 60%;
+  color: #e8e8e8;
+}
+.ss-instructions-title {
+  font-family: 'Yatra One', serif;
+  font-size: clamp(16px, 1.6vw, 22px);
+  color: #f5a623;
+  text-align: center;
+  margin-bottom: 0.4em;
+}
+.ss-instructions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  column-gap: 1.5em;
+  row-gap: 0.2em;
+  justify-content: center;
+  font-size: clamp(11px, 1.15vw, 15px);
+}
+.ss-instructions-row { display: contents; }
+.ss-instructions-row span:first-child { font-weight: 700; }
+.ss-instructions-row span:last-child { color: #f5a623; text-align: right; }
+.ss-instructions-note {
+  margin-top: 0.5em;
+  text-align: center;
+  font-size: clamp(10px, 1vw, 13px);
+  color: #cfc4b0;
+}
+
 .ss-btn-wrap {
   position: relative;
   display: block;
@@ -108,7 +142,10 @@ body { display: flex; align-items: center; justify-content: center; }
 
 /* ── src/hands ─────────────────────────────────────────────────────────── */
 
-.left-column { left: 0.8%; top: 14%; width: 12.2%; display: flex; flex-direction: column; gap: 0.7cqw; z-index: 10; }
+/* Hidden: the real camera is mounted on the kiosk itself, so no on-screen preview is shown. Tracking still runs behind it. */
+.left-column { left: 0.8%; top: 14%; width: 15.5%; flex-direction: column; gap: 0.7cqw; z-index: 10; display: none; }
+/* Testing only: tap the language button 4 times to show it again (see src/footer.ts) */
+#stage.show-cam .left-column { display: flex; }
 .cam { position: relative; width: 100%; aspect-ratio: 4 / 3; flex: none; margin: 0; overflow: hidden; border: 1px solid rgba(245, 166, 35, 0.5); border-radius: 8px; background: #000; z-index: 10; }
 .cam video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
 .cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -116,30 +153,32 @@ body { display: flex; align-items: center; justify-content: center; }
 
 /* ── src/banners ───────────────────────────────────────────────────────── */
 
-.banner { top: 18%; width: 12.2%; padding: 0.9cqw 0.8cqw; box-sizing: border-box; display: flex; flex-direction: column; gap: 0.55cqw; color: #f7efe0; background: rgba(14, 8, 12, 0.72); border: 1px solid rgba(245, 166, 35, 0.5); border-radius: 0.8cqw; z-index: 10; overflow: hidden; }
-.banner-left { position: static; width: 100%; }
-.banner-right { right: 0.8%; max-height: 57.6%; }
-.banner-title { font-family: 'Yatra One', serif; font-size: 1.55cqw; line-height: 1.15; color: #f5a623; text-align: center; }
+.banner { top: 18%; width: 15.5%; padding: 0.9cqw 0.8cqw; box-sizing: border-box; display: flex; flex-direction: column; gap: 0.55cqw; color: #f7efe0; background: rgba(14, 8, 12, 0.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid rgba(245, 166, 35, 0.5); border-radius: 0.8cqw; z-index: 10; overflow: hidden; }
+/* Dance-coach panel: hidden on the play screen (moved to the start screen's instructions) */
+.banner-left { display: none; }
+/* Finger-guide panel: hidden on the play screen (moved to the start screen's instructions) */
+.banner-right { display: none; }
+.banner-title { font-family: 'Yatra One', serif; font-size: 1.8cqw; line-height: 1.15; color: #f5a623; text-align: center; }
 
-.guide-row { display: flex; gap: 0.5cqw; align-items: flex-start; padding-top: 0.5cqw; border-top: 1px solid rgba(247, 239, 224, 0.14); }
-.guide-dot { flex: none; display: inline-block; width: 0.8cqw; height: 0.8cqw; margin-top: 0.25cqw; border-radius: 50%; background: var(--finger); }
+.guide-row { display: flex; gap: 0.6cqw; align-items: flex-start; padding-top: 0.55cqw; border-top: 1px solid rgba(247, 239, 224, 0.14); }
+.guide-dot { flex: none; display: inline-block; width: 0.9cqw; height: 0.9cqw; margin-top: 0.25cqw; border-radius: 50%; background: var(--finger); }
 .guide-words { flex: 1; min-width: 0; }
-.guide-name { font-size: 0.98cqw; font-weight: 700; line-height: 1.25; }
-.guide-does { font-size: 0.92cqw; font-weight: 700; color: var(--finger); line-height: 1.3; }
-.guide-meter { height: 0.3cqw; margin-top: 0.2cqw; background: rgba(247, 239, 224, 0.14); border-radius: 1cqw; overflow: hidden; }
+.guide-name { font-size: 1.15cqw; font-weight: 700; line-height: 1.25; }
+.guide-does { font-size: 1.06cqw; font-weight: 700; color: var(--finger); line-height: 1.3; }
+.guide-meter { height: 0.35cqw; margin-top: 0.22cqw; background: rgba(247, 239, 224, 0.14); border-radius: 1cqw; overflow: hidden; }
 .guide-meter b { display: block; height: 100%; width: 0; background: var(--finger); transition: width 0.08s linear; }
-.guide-note { font-size: 0.82cqw; line-height: 1.3; color: #cfc4b0; text-align: center; padding-top: 0.4cqw; border-top: 1px solid rgba(247, 239, 224, 0.14); }
+.guide-note { font-size: 0.95cqw; line-height: 1.3; color: #cfc4b0; text-align: center; padding-top: 0.45cqw; border-top: 1px solid rgba(247, 239, 224, 0.14); }
 
 .dance-now { display: flex; flex-direction: column; align-items: center; gap: 0.3cqw; min-height: 8.5cqw; justify-content: center; padding: 0.7cqw 0.4cqw; box-sizing: border-box; text-align: center; background: rgba(245, 166, 35, 0.14); border: 1px solid rgba(245, 166, 35, 0.55); border-radius: 0.6cqw; }
-.dance-big { font-family: 'Yatra One', serif; font-size: 1.8cqw; line-height: 1.2; color: #ffd27a; }
-.dance-how { font-size: 0.95cqw; font-weight: 500; line-height: 1.3; }
-.dance-fingers { display: flex; gap: 0.35cqw; }
-.dance-fingers .guide-dot { width: 1cqw; height: 1cqw; margin: 0; }
+.dance-big { font-family: 'Yatra One', serif; font-size: 2cqw; line-height: 1.2; color: #ffd27a; }
+.dance-how { font-size: 1.05cqw; font-weight: 500; line-height: 1.3; }
+.dance-fingers { display: flex; gap: 0.4cqw; }
+.dance-fingers .guide-dot { width: 1.1cqw; height: 1.1cqw; margin: 0; }
 
-.dance-list { list-style: none; counter-reset: move; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.1cqw; }
-.dance-list li { counter-increment: move; display: flex; align-items: baseline; gap: 0.5cqw; padding: 0.22cqw 0.45cqw; border-radius: 0.4cqw; color: #e6dcc8; }
-.dance-list li::before { content: counter(move); font-size: 1.05cqw; font-weight: 700; color: #f5a623; }
-.dance-list-name { font-size: 0.98cqw; font-weight: 700; line-height: 1.2; }
+.dance-list { list-style: none; counter-reset: move; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.15cqw; }
+.dance-list li { counter-increment: move; display: flex; align-items: baseline; gap: 0.55cqw; padding: 0.26cqw 0.5cqw; border-radius: 0.4cqw; color: #e6dcc8; }
+.dance-list li::before { content: counter(move); font-size: 1.15cqw; font-weight: 700; color: #f5a623; }
+.dance-list-name { font-size: 1.1cqw; font-weight: 700; line-height: 1.2; }
 .dance-list li.is-now { background: #f5a623; color: #1a0a00; }
 .dance-list li.is-now::before { color: #1a0a00; }
 .dance-list li.is-done { opacity: 0.45; text-decoration: line-through; }
@@ -160,7 +199,7 @@ body { display: flex; align-items: center; justify-content: center; }
 .sound-button svg { width: 1.6cqw; height: 1.6cqw; }
 .back-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .site-footer.is-locked .footer-language { pointer-events: none; opacity: 0.35; }
-.session-timer { top: 2%; right: 2%; min-width: 5cqw; padding: 0.5cqw 1cqw; box-sizing: border-box; text-align: center; font-family: 'Yatra One', serif; font-size: 3.4cqw; line-height: 1.2; color: #ffd27a; background: rgba(14, 8, 12, 0.72); border: 1px solid rgba(245, 166, 35, 0.6); border-radius: 0.6cqw; z-index: 10; }
+.session-timer { top: 2%; right: 2%; min-width: 5cqw; padding: 0.5cqw 1cqw; box-sizing: border-box; text-align: center; font-family: 'Yatra One', serif; font-size: 3.4cqw; line-height: 1.2; color: #ffd27a; background: rgba(14, 8, 12, 0.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid rgba(245, 166, 35, 0.6); border-radius: 0.6cqw; z-index: 10; }
 .session-timer[hidden] { display: none; }
 
 .footer-language { position: relative; }

@@ -55,11 +55,11 @@ export interface PuppetSpec {
 }
 
 export const MAN: PuppetSpec = {
-  crownY: -283,
-  neckY: -115,
-  shoulder: [58, -106],
-  elbow: [76, -34],
-  wrist: [80, 56],
+  crownY: -295,
+  neckY: -127,
+  shoulder: [80, -117],
+  elbow: [98, -45],
+  wrist: [102, 45],
   hemY: 374,
   hemRadius: 158,
   waistHalf: 40,
@@ -93,6 +93,9 @@ export class Puppet {
   readonly joints = {} as Record<Joint, Particle>;
   readonly anchors: Record<Anchor, Point>;
   armed = true;
+
+  // Built once: step() and stayOnHeadString() run many times a second and must not allocate
+  private allJoints: Particle[] = [];
 
   // What the 3D view reads each frame
   hemX: number;
@@ -140,6 +143,7 @@ export class Puppet {
       const { x, y } = rest[name];
       this.joints[name] = { x, y, px: x, py: y, inv: WEIGHT[name] };
     }
+    this.allJoints = Object.values(this.joints);
 
     const link = (a: Joint, b: Joint): void => {
       this.links.push({ a, b, len: dist(rest[a], rest[b]) });
@@ -184,7 +188,7 @@ export class Puppet {
   step(): void {
     const J = this.joints;
     const gravity = 3 * U * STEP_SECONDS * STEP_SECONDS;
-    const all = Object.values(J);
+    const all = this.allJoints;
 
     for (const p of all) {
       const vx = (p.x - p.px) * AIR_DRAG;
@@ -293,7 +297,7 @@ export class Puppet {
     const highestCrownY = Math.max(Math.min(this.anchors.head.y + this.ropes[0].len - MAX_RISE, crownOnFloor), crownOnFloor - MAX_JUMP);
     const over = highestCrownY - J.crown.y;
     if (over <= 0) return;
-    for (const p of Object.values(J)) {
+    for (const p of this.allJoints) {
       p.y += over;
       p.py += over;
     }

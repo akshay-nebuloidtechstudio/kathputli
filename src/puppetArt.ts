@@ -10,6 +10,7 @@ const LIPS = '#c8142c';
 const SINDOOR = '#c0182e';
 const HAIR = '#17100e';
 const PEARL = '#fff7e6';
+export const MAN_VEST = '#1d2f6b';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -70,6 +71,31 @@ function eye(ctx: Ctx, x: number, y: number, side: number, hw: number, brow: num
   ctx.stroke();
 }
 
+// Unpainted eye under a thick, gently arched brow. The brow stays level, because one dropping to the nose looks angry.
+function manEye(ctx: Ctx, x: number, y: number, side: number): void {
+  const hw = 30;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = KOHL;
+
+  ctx.beginPath();
+  ctx.moveTo(x - hw, y + 2);
+  ctx.quadraticCurveTo(x, y - 25, x + hw, y + 2);
+  ctx.quadraticCurveTo(x, y + 18, x - hw, y + 2);
+  ctx.fillStyle = '#fffaf0';
+  ctx.fill();
+  disc(ctx, x, y - 1, 10, 10, '#2b1a12');
+  disc(ctx, x, y - 1, 5.5, 5.5, KOHL);
+  disc(ctx, x - 2, y - 4, 2.2, 2.2, '#ffffff');
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(x - side * (hw - 2), y - 25);
+  ctx.quadraticCurveTo(x + side * 4, y - 38, x + side * (hw + 6), y - 24);
+  ctx.lineWidth = 11;
+  ctx.stroke();
+}
+
 function nose(ctx: Ctx, from: number, to: number): void {
   ctx.beginPath();
   ctx.moveTo(0, from);
@@ -81,8 +107,8 @@ function nose(ctx: Ctx, from: number, to: number): void {
   ctx.stroke();
 }
 
-function lips(ctx: Ctx, y: number, half: number): void {
-  ctx.fillStyle = LIPS;
+function lips(ctx: Ctx, y: number, half: number, color = LIPS): void {
+  ctx.fillStyle = color;
   ctx.beginPath();
   ctx.moveTo(-half, y);
   ctx.quadraticCurveTo(-half * 0.45, y - half * 0.5, 0, y - half * 0.28);
@@ -105,28 +131,29 @@ export function paintManFace(): FaceArea {
   ctx.closePath();
   ctx.fill('evenodd');
 
-  for (const side of [-1, 1]) disc(ctx, side * 60, 322, 22, 13, 'rgba(226, 110, 90, 0.16)');
+  // Shadow along the jaw
+  for (const side of [-1, 1]) disc(ctx, side * 72, 345, 26, 42, 'rgba(96, 58, 34, 0.22)');
 
   ctx.beginPath();
-  ctx.moveTo(0, 212);
-  ctx.lineTo(0, 250);
+  ctx.moveTo(0, 208);
+  ctx.lineTo(0, 232);
   ctx.strokeStyle = SINDOOR;
-  ctx.lineWidth = 11;
+  ctx.lineWidth = 9;
   ctx.lineCap = 'round';
   ctx.stroke();
   nose(ctx, 265, 318);
-  lips(ctx, 348, 23);
+  lips(ctx, 348, 20, '#a8402f');
 
   for (const side of [-1, 1]) {
     ctx.beginPath();
     ctx.moveTo(0, 326);
-    ctx.bezierCurveTo(side * 24, 318, side * 48, 346, side * 72, 322);
-    ctx.quadraticCurveTo(side * 84, 304, side * 66, 303);
+    ctx.bezierCurveTo(side * 24, 318, side * 50, 348, side * 76, 322);
+    ctx.quadraticCurveTo(side * 92, 300, side * 70, 299);
     ctx.strokeStyle = KOHL;
-    ctx.lineWidth = 13;
+    ctx.lineWidth = 19;
     ctx.lineCap = 'round';
     ctx.stroke();
-    eye(ctx, side * 50, 275, side, 37, 9);
+    manEye(ctx, side * 50, 275, side);
   }
   return area;
 }
@@ -249,6 +276,58 @@ export function paintSkirt(p: SkirtPaint): HTMLCanvasElement {
   return canvas;
 }
 
+// Paints over his torso art, inside its outline: a navy vest with a mustard yoke and a crossed sash. Hides the pearl necklace.
+export function paintManVest(ctx: Ctx, w: number, h: number): void {
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.fillStyle = MAN_VEST;
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#d9a21e';
+  ctx.fillRect(0, 0, w, h * 0.24);
+  ctx.fillStyle = GOLD;
+  ctx.fillRect(0, h * 0.24, w, h * 0.02);
+
+  for (const [from, color] of [[0.1, '#1d7a45'], [0.9, '#c4202c']] as const) {
+    for (const [width, stroke] of [[w * 0.15, GOLD], [w * 0.12, color]] as const) {
+      ctx.beginPath();
+      ctx.moveTo(from * w, h * 0.1);
+      ctx.lineTo((1 - from) * w, h);
+      ctx.lineWidth = width;
+      ctx.strokeStyle = stroke;
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+// Wraps once round one leg: red with block-printed rosettes, and a gold cuff at the ankle.
+export function paintPants(): HTMLCanvasElement {
+  const W = 1024;
+  const H = 1024;
+  const COLS = 7;
+  const ROWS = 8;
+  const CUFF = 0.955;
+  const [canvas, ctx] = makeCanvas(W, H);
+  ctx.fillStyle = '#c4202c';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = '#f29aa0';
+  for (let row = 0; row < ROWS; row++) {
+    for (let col = 0; col < COLS; col++) {
+      const x = ((col + 0.5 + (row % 2) / 2) / COLS) * W;
+      const y = ((row + 0.5) / ROWS) * CUFF * H;
+      for (let i = 0; i < 8; i++) {
+        const a = (i * TAU) / 8;
+        ctx.fillRect(x + Math.cos(a) * 30 - 4, y + Math.sin(a) * 46 - 6, 8, 12);
+      }
+    }
+  }
+
+  ctx.fillStyle = GOLD;
+  ctx.fillRect(0, CUFF * H, W, H);
+  return canvas;
+}
+
 // A band that wraps the waist: plain red for his sash, gold leaves on red for her waistband.
 export function paintWaistband(leaves: boolean): HTMLCanvasElement {
   const [canvas, ctx] = makeCanvas(1024, 128);
@@ -289,15 +368,6 @@ export function paintTurban(): HTMLCanvasElement {
   ctx.fillStyle = GOLD;
   ctx.fillRect(0, BRIM * H, W, H);
   for (let x = 10; x < W; x += 24) disc(ctx, x, ((BRIM + 1) / 2) * H, 6, 10, PEARL);
-  return canvas;
-}
-
-export function paintTurbanTail(): HTMLCanvasElement {
-  const [canvas, ctx] = makeCanvas(128, 512);
-  ctx.fillStyle = '#f08a1c';
-  ctx.fillRect(0, 0, 128, 512);
-  ctx.fillStyle = '#c8202a';
-  for (let y = 0; y < 512; y += 64) ctx.fillRect(0, y, 128, 30);
   return canvas;
 }
 
