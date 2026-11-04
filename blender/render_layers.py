@@ -33,7 +33,7 @@ bmat.use_nodes = True
 bn = bmat.node_tree
 bn.nodes.clear()
 tex = bn.nodes.new('ShaderNodeTexImage')
-tex.image = bpy.data.images.load(r'D:/kathputli-kiosk/public/artwork/3891.png')
+tex.image = bpy.data.images.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public', 'artwork', '3891.png'))
 em = bn.nodes.new('ShaderNodeEmission')
 # Darker and warmer, as if the backdrop were lit by the stage
 tint = bn.nodes.new('ShaderNodeVectorMath')

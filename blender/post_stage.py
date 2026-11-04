@@ -1,12 +1,12 @@
 # Finishes the Cycles layers: dims the fair painting and paints the night scene around the theatre.
 # Everything is baked into back.png and front.png, so it costs nothing at run time.
-# Usage: python post_stage.py <dir with raw back.png, front.png, 3891.png> <outdir>
+# Usage: python post_stage.py <dir with raw back.png, front.png, 3891.png> <outdir> <keep dir with the old baked back.png, front.png>
 # Needs numpy, pillow, opencv-python-headless, scipy. Run it again after render_layers.py.
 import sys, random, math, numpy as np, cv2
 from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage as ndi
 
-src, out = sys.argv[1], sys.argv[2]
+src, out, keep = sys.argv[1], sys.argv[2], sys.argv[3]
 PAINTING_OPACITY = 0.30
 NIGHT = np.array([16, 8, 10], np.float32)        # BGR, what the painting fades into
 SCALE, OX, OY = 1.088, 1047.8, 757.3             # the painting's place in back.png, from template matching
@@ -114,72 +114,6 @@ def shade(c, f):
     return tuple(min(255, round(v * f)) for v in c[:3]) + tuple(c[3:])
 
 
-def tent(L, G, x, base, w, h, c):
-    """A striped mela tent, lit from inside."""
-    wall = base - h * .5
-    L.poly([(x - w / 2, wall), (x + w / 2, wall), (x + w / 2, base), (x - w / 2, base)], (214, 150, 74, 255))
-    L.poly([(x - w * .16, wall), (x + w * .16, wall), (x + w * .16, base), (x - w * .16, base)], (252, 206, 120, 255))
-    n = 6
-    for i in range(n):
-        a, b = -.62 + 1.24 * i / n, -.62 + 1.24 * (i + 1) / n
-        L.poly([(x, base - h), (x + a * w, wall), (x + b * w, wall)], shade(c, 1.0) + (255,) if i % 2 else (232, 208, 164, 255))
-    L.line([(x, base - h), (x, base - h - h * .12)], (60, 40, 30, 255), 1.2)
-    L.poly([(x, base - h - h * .12), (x + w * .13, base - h - h * .07), (x, base - h - h * .03)], (214, 60, 50, 255))
-    G.oval(x, base - h * .3, w * .85, h * .6, (255, 150, 60, 150))
-
-
-def tree(L, x, base, h, c=(16, 14, 16, 255)):
-    """A khejri, the thorny tree of the Thar: forked trunk, flat crown."""
-    L.poly([(x - h * .035, base), (x + h * .035, base), (x + h * .02, base - h * .5), (x - h * .02, base - h * .5)], c)
-    L.line([(x, base - h * .45), (x - h * .22, base - h * .72)], c, h * .025)
-    L.line([(x, base - h * .45), (x + h * .24, base - h * .75)], c, h * .025)
-    r = random.Random(int(x))
-    for _ in range(26):
-        L.oval(x + r.uniform(-.42, .42) * h, base - h * r.uniform(.68, .98), h * r.uniform(.05, .11), h * r.uniform(.03, .06), c)
-
-
-def camel(L, x, base, h, d, c=(0, 0, 0, 255)):
-    """Black camel silhouette against the night. d = +1 faces right."""
-    X = lambda v: x + d * v * h
-    Y = lambda v: base - v * h
-    L.poly([(X(-.4), Y(.55)), (X(-.3), Y(.74)), (X(-.13), Y(.78)), (X(-.03), Y(1.0)), (X(.12), Y(.76)), (X(.32), Y(.72)),
-            (X(.42), Y(.6)), (X(.5), Y(.95)), (X(.6), Y(1.1)), (X(.84), Y(1.06)), (X(.83), Y(.98)), (X(.62), Y(.96)), (X(.56), Y(.56)), (X(.36), Y(.42)), (X(-.34), Y(.42))], c)
-    for a in (-.32, -.2, .22, .34):
-        L.line([(X(a), Y(.5)), (X(a + .02), Y(.03))], c, h * .035)
-
-
-def fort(L, G, x, base, w, h, r):
-    """A hill fort on the horizon, a few windows still lit."""
-    wallc = (24, 18, 26, 255)
-    L.poly([(x - w * .62, base), (x - w * .42, base - h * .32), (x - w * .12, base - h * .42), (x + w * .3, base - h * .36), (x + w * .62, base)], (20, 14, 22, 255))
-    n = 7
-    for i in range(n):
-        a = x - w * .42 + w * .84 * i / (n - 1)
-        tw = w * .09
-        th = h * (.62 + .3 * math.sin(i * 1.9) ** 2)
-        L.poly([(a - tw, base - h * .3), (a - tw, base - th), (a + tw, base - th), (a + tw, base - h * .3)], wallc)
-        L.oval(a, base - th, tw * .95, tw * .85, wallc)
-        L.line([(a, base - th - tw * .7), (a, base - th - tw * 1.5)], wallc, .8)
-        for _ in range(2):
-            wx, wy = a + r.uniform(-.55, .55) * tw, base - r.uniform(.36, .92) * th
-            if wy > base - th + 3:
-                L.oval(wx, wy, 1.3, 1.8, (255, 190, 90, 255))
-                G.oval(wx, wy, 7, 7, (255, 150, 60, 70))
-    L.poly([(x - w * .5, base - h * .36), (x + w * .5, base - h * .36), (x + w * .5, base - h * .22), (x - w * .5, base - h * .22)], wallc)
-
-
-def lights(L, G, a, b, sag, n, r):
-    """A string of fair lights between two points."""
-    pts = []
-    for i in range(n + 1):
-        t = i / n
-        pts.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + sag * 4 * t * (1 - t)))
-    L.line(pts, (20, 14, 14, 255), .7)
-    for x, y in pts[1:-1]:
-        L.oval(x, y + 2, 1.9, 2.2, r.choice([(255, 214, 120, 255), (255, 170, 90, 255), (255, 240, 190, 255)]))
-        G.oval(x, y + 2, 8, 8, (255, 170, 70, 80))
-
-
 def sky_lantern(L, G, x, y, s):
     L.poly([(x - s * .55, y - s), (x + s * .55, y - s), (x + s * .36, y + s * .7), (x - s * .36, y + s * .7)], (252, 170, 80, 255))
     L.poly([(x - s * .2, y - s), (x + s * .2, y - s), (x + s * .13, y + s * .7), (x - s * .13, y + s * .7)], (255, 226, 150, 255))
@@ -204,26 +138,7 @@ for x, y, s in [(70, 92, 13), (150, 52, 9), (1880, 74, 13), (1955, 138, 9), (181
     sky_lantern(far, glow, x, y, s)
 kite(far, 190, 118, 15, (190, 50, 70), r)
 kite(far, 1925, 40, 13, (226, 160, 40), r)
-
-fort(far, glow, 1840, 935, 300, 200, r)
-fort(far, glow, 110, 960, 210, 110, r)
-tree(far, 1985, 950, 190)
-tree(far, 1705, 955, 120)
-tree(far, 22, 985, 150)
-tree(far, 285, 985, 100)
-tent(far, glow, 1785, 955, 94, 92, (176, 50, 60))
-tent(far, glow, 1905, 948, 112, 108, (190, 120, 40))
-tent(far, glow, 68, 985, 84, 76, (150, 50, 90))
-tent(far, glow, 215, 985, 92, 82, (60, 110, 110))
-# A caravan on the crest of the sand, facing the theatre
-camel(far, 1782, 954, 92, -1)
-camel(far, 1958, 936, 108, -1)
-camel(far, 168, 984, 100, 1)
-camel(far, 38, 972, 84, 1)
-lights(far, glow, (1690, 800), (1840, 815), 18, 13, r)
-lights(far, glow, (1840, 815), (2000, 790), 20, 13, r)
-lights(far, glow, (0, 880), (150, 892), 12, 12, r)
-lights(far, glow, (150, 892), (312, 870), 14, 13, r)
+# The forts, trees, tents, camels and light strings are real 3D objects in the render now
 
 # Stars and a night sky, kept off the ground by "lighten" below
 sky = np.zeros((H, W, 3), np.float32)
@@ -247,9 +162,29 @@ b = back.astype(np.float32)
 dimmed = b * PAINTING_OPACITY + NIGHT * (1 - PAINTING_OPACITY)
 b = b * (1 - m) + dimmed * m
 
+# Dim the upper side props (tents, camels, shelf pots). Runs before the sky, so empty sky (black) is untouched
+SIDE_DARK = 0.15                                         # how bright the side props stay
+SIDE_BOXES = [(0, 560, 300, 1500), (3100, W, 300, 1700)]  # x0, x1, y0, y1 in 3840 x 2160, soft-edged
+
+
+def side_shade(img: np.ndarray, protect=1.0) -> np.ndarray:
+    d = np.zeros((H, W), np.float32)
+    for x0, x1, y0, y1 in SIDE_BOXES:
+        d[y0:y1, x0:x1] = 1
+    d = cv2.GaussianBlur(d, (0, 0), 90) * protect
+    luma = img[..., 0] * .114 + img[..., 1] * .587 + img[..., 2] * .299
+    lamp = np.clip((luma - 190) / 55, 0, 1)                # bulbs and lantern glass stay bright
+    return img * (1 - d * (1 - SIDE_DARK) * (1 - lamp))[..., None]
+
+
+b = side_shade(b)
+
 # Only outside the theatre: never inside the arch opening, never where front.png covers the set
 outside = 1 - front[..., 3].astype(np.float32) / 255
 outside[int(350 * K):, int(565 * K):int(1435 * K)] = 0
+# Only on empty night (the render's world is pure black), so no stars land on the 3D side objects
+empty = (back.max(axis=2) <= 2).astype(np.float32)
+outside *= cv2.GaussianBlur(empty, (0, 0), 1.5)
 outside = outside[..., None]
 b = b * (1 - outside) + np.maximum(b, sky) * outside
 
@@ -260,9 +195,49 @@ b += gl_blur * outside * .5  # Reduced from .9 to .5 to darken the glow
 fa = fl[..., 3:] / 255 * outside
 # Dusk light: the far scene sits back in the dark, much dimmer
 b = b * (1 - fa) + fl[..., :3][..., ::-1] * .35 * fa  # Reduced from .62 to .35
-cv2.imwrite(f'{out}/back.png', np.clip(b, 0, 255).astype(np.uint8), [cv2.IMWRITE_PNG_COMPRESSION, 9])
 
-# The front layer is kept as-is: raw original, with only the holdout at the puppet line
-res = front.copy()
-cv2.imwrite(f'{out}/front.png', res, [cv2.IMWRITE_PNG_COMPRESSION, 9])
+# ---------- paste the old centre back, so the theatre stays pixel for pixel ----------
+
+keep_back = cv2.imread(f'{keep}/back.png', cv2.IMREAD_COLOR).astype(np.float32)
+keep_front = cv2.imread(f'{keep}/front.png', cv2.IMREAD_UNCHANGED)
+PANEL = (1018, 2822, 1918)   # puppet canvas x0, x1, y1 (puppetPanel in src/config.ts): always fully old
+FOOT = 1680                  # below this row the front alpha also holds sand, so the curtains' last width is used
+
+
+def centre_mask() -> np.ndarray:
+    """1 on the theatre, 0 on the sides, feathered only at the theatre's outline."""
+    a = keep_front[..., 3] > 0
+    hard = np.zeros((H, W), np.uint8)
+    lo = hi = None
+    for y in range(H):
+        xs = np.where(a[y])[0] if y < FOOT else ()
+        if len(xs):
+            lo, hi = xs.min(), xs.max()
+        if lo is not None and (y >= FOOT or len(xs)):
+            hard[y, lo:hi + 1] = 1
+    # New 3D objects standing in front of the theatre's edge (the sign, a cart wheel) win over the old pixels
+    diff = np.abs(keep_front.astype(int) - front.astype(int)).max(axis=2) > 24
+    diff = cv2.morphologyEx(diff.astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+    diff = cv2.dilate(diff, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (41, 41)))
+    diff[:PANEL[2], PANEL[0]:PANEL[1]] = 0
+    hard &= 1 - diff
+    hard[:PANEL[2], PANEL[0]:PANEL[1]] = 1
+    disk = lambda n: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (n, n))
+    soft = cv2.GaussianBlur(cv2.erode(hard, disk(25)).astype(np.float32), (0, 0), 6)
+    soft[cv2.erode(hard, disk(61)) > 0] = 1
+    soft[:PANEL[2], PANEL[0]:PANEL[1]] = 1
+    return soft
+
+
+cm = centre_mask()
+np.save(f'{out}/centre_mask.npy', cm)
+b = keep_back * cm[..., None] + b * (1 - cm[..., None])
+cv2.imwrite(f'{out}/back.png', np.clip(np.rint(b), 0, 255).astype(np.uint8), [cv2.IMWRITE_PNG_COMPRESSION, 9])
+
+# The front layer is the raw render (holdout at the puppet line), with the old centre pasted back
+theatre = cv2.dilate((keep_front[..., 3] > 0).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+shaded = front.astype(np.float32)
+shaded[..., :3] = side_shade(shaded[..., :3], 1 - cv2.GaussianBlur(theatre.astype(np.float32), (0, 0), 2))
+res = keep_front.astype(np.float32) * cm[..., None] + shaded * (1 - cm[..., None])
+cv2.imwrite(f'{out}/front.png', np.clip(np.rint(res), 0, 255).astype(np.uint8), [cv2.IMWRITE_PNG_COMPRESSION, 9])
 print('done')

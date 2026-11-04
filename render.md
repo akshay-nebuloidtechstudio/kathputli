@@ -1,5 +1,7 @@
 # Stage render: add 3D to the sides
 
+**Status (2026-11-04): done once.** Rendered `exporter.blend` at 512 samples, 100% (back 68 s, front 46 s on OptiX). `post_stage.py` now drops the flat side scenery and pastes the old centre back. Measured: max difference 0 in every channel inside the mask, both files. Python here is a venv made from Blender's bundled Python. To redo it, get the old centre with `git show a9e5861:public/stage/back.png` (and `front.png`) into the `keep` folder.
+
 Instructions for Claude Code on the render PC (RTX 5060 Ti). The user reads this too and does the modelling decisions.
 
 ## The job
@@ -21,7 +23,7 @@ Add real 3D objects to the left and right of the stage, render, and bake new `pu
 
 The user must supply these. Stop and ask if any is missing.
 
-1. **The `.blend` file. It is not in the repo.** It was also not found on the development PC, in `D:\WORK` or `D:\nebuloid projcets`. Without it the centre cannot be re-rendered. The old `public/models/*.glb` is git-ignored and absent too. If the original `.blend` can't be found, stop and tell the user.
+1. **The `.blend` file. It is not in the repo.** On the render PC it is `D:\BLENDER\exporter.blend` (Cycles, 3840 x 2160, theatre merged into one mesh `Plane.002`, camera named `Camera` at (0, -49.797, 8.814), 50 mm). It already holds lit side props (tents, lanterns, camels, cart wheels, pots, a sign). `Part1.blend` and `Part2.blend` in the same folder are older versions.
 2. **What to add to the sides,** and whether the user models it or you build it with a Blender Python script. A script is quicker; hand-modelled objects look more detailed.
 
 Then set up:
@@ -34,7 +36,7 @@ Then set up:
 
 ## Rules for the new objects
 
-- Do not move or change the camera `KioskCam`, its lens, or the render resolution.
+- Do not move or change the camera (`Camera` in `exporter.blend`), its lens, or the render resolution.
 - Do not move or change the theatre, its materials or its lights.
 - Keep new objects outside the theatre, and behind y = 9.365 unless they are meant to draw over the puppets.
 - The stage has no people. The sides stay dark: forts, trees, camels and tents with low glow. Warm dusk colours, Rajasthan fair at night.
@@ -45,7 +47,7 @@ Then set up:
 
 ### 1. Fix the hardcoded path
 
-`blender/render_layers.py` line 36 loads the painting from `D:/kathputli-kiosk/public/artwork/3891.png`, which is an old path. Point it at this clone's `public/artwork/3891.png`.
+Done: `blender/render_layers.py` now loads `public/artwork/3891.png` relative to the script, so it works from any clone.
 
 ### 2. Test render
 
