@@ -1,4 +1,6 @@
-import { HandLandmarker, FilesetResolver, type NormalizedLandmark } from '@mediapipe/tasks-vision';
+import type { NormalizedLandmark } from '@mediapipe/tasks-vision';
+import { NO_GPU } from './gpu';
+import { PoseSmoother } from './smooth';
 
 export type Side = 'left' | 'right';
 export type Finger = 'thumb' | 'index' | 'middle' | 'ring' | 'pinky';
@@ -8,9 +10,7 @@ export interface HandPose {
   cx: number;
   cy: number;
   fingers: Record<Finger, number>;
-  armLeft: number;      // the finger on the left of the screen, thumb or little finger
-  armRight: number;
-  pinch: number;
+  pinch: number;         // how close the thumb tip is to the little finger tip; low means touching
   size: number;         // palm size on screen; the bigger, the closer to the camera
 }
 
@@ -25,9 +25,67 @@ const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,
 const TIPS: [Finger, number][] = [['thumb', 4], ['index', 8], ['middle', 12], ['ring', 16], ['pinky', 20]];
 const SIDE_COLOR: Record<Side, string> = { left: '#e8771a', right: '#d6336c' };
 
-const DETECT_MS = 40;
+// Without a graphics card it reads fewer frames, to leave CPU for the stage
+const DETECT_MS = NO_GPU ? 66 : 40;
+
+type Detector = (video: HTMLVideoElement, now: number) => Promise<NormalizedLandmark[][]>;
+
+// Reading a frame takes longer than a display frame, so it happens in a worker and the stage keeps moving
+function startWorker(): Promise<Detector> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker('/hand-tracking/hand-worker.js');
+    let waiting: { done: (hands: NormalizedLandmark[][]) => void; fail: (err: unknown) => void } | null = null;
+    const fail = (err: unknown): void => {
+      worker.terminate();
+      reject(err);
+      waiting?.fail(err);
+    };
+    worker.onerror = (e) => fail(e.message);
+    worker.onmessage = ({ data }) => {
+      if (data.type === 'failed') fail(data.message);
+      else if (data.type === 'hands') waiting?.done(data.landmarks);
+      else resolve(async (video, now) => {
+        const frame = await createImageBitmap(video);
+        return new Promise((done, failFrame) => {
+          waiting = { done, fail: failFrame };
+          worker.postMessage({ type: 'frame', frame, time: now }, [frame]);
+        });
+      });
+    };
+    worker.postMessage({ type: 'init', wasm: WASM, model: MODEL, cpuOnly: NO_GPU });
+  });
+}
+
+// The fallback if the worker can't run: works the same, but holds up the stage while it reads a frame
+async function startMainThread(): Promise<Detector> {
+  const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
+  const vision = await FilesetResolver.forVisionTasks(WASM);
+  const options = (delegate: 'GPU' | 'CPU') => ({
+    baseOptions: { modelAssetPath: MODEL, delegate },
+    runningMode: 'VIDEO' as const,
+    numHands: 2,
+  });
+  const landmarker = await (NO_GPU
+    ? HandLandmarker.createFromOptions(vision, options('CPU'))
+    : HandLandmarker.createFromOptions(vision, options('GPU'))
+      .catch(() => HandLandmarker.createFromOptions(vision, options('CPU'))));
+  return async (video, now) => landmarker.detectForVideo(video, now).landmarks;
+}
 
 const clamp01 =(v: number): number => Math.max(0, Math.min(1, v));
+
+// The middle of the palm barely moves when fingers fold, so bending a finger doesn't shift the puppet
+const PALM_POINTS = [0, 5, 9, 13, 17];
+const palmCentre = (lm: NormalizedLandmark[]): { x: number; y: number } => ({
+  x: 1 - PALM_POINTS.reduce((sum, i) => sum + lm[i].x, 0) / PALM_POINTS.length,
+  y: PALM_POINTS.reduce((sum, i) => sum + lm[i].y, 0) / PALM_POINTS.length,
+});
+
+// Where a side's hand is expected once it has been gone a while
+const SIDE_START: Record<Side, number> = { left: 0.25, right: 0.75 };
+const SIDE_FORGET_MS = 1000;
+// Two readings closer than this share of a palm are the same hand seen twice
+const SAME_HAND = 0.5;
 
 function toPose(lm: NormalizedLandmark[], aspect: number): HandPose {
   const pt = (i: number): [number, number] => [(1 - lm[i].x) * aspect, lm[i].y];
@@ -44,37 +102,32 @@ function toPose(lm: NormalizedLandmark[], aspect: number): HandPose {
   const thumbLength = dist(pt(1), pt(2)) + dist(pt(2), pt(3)) + dist(pt(3), pt(4));
   const thumb = clamp01((dist(pt(1), pt(4)) / Math.max(thumbLength, 0.001) - 0.75) / 0.2);
   const pinky = straight(20, 17);
-  const thumbOnLeft = pt(2)[0] < pt(17)[0];
+  const palm = palmCentre(lm);
 
   return {
-    cx: 1 - lm[9].x,
-    cy: lm[9].y,
+    cx: palm.x,
+    cy: palm.y,
     fingers: { thumb, index: straight(8, 5), middle: straight(12, 9), ring: straight(16, 13), pinky },
-    armLeft: thumbOnLeft ? thumb : pinky,
-    armRight: thumbOnLeft ? pinky : thumb,
-    pinch: dist(pt(4), pt(8)) / size,
+    pinch: dist(pt(4), pt(20)) / size,
     size,
   };
 }
 
 // Goes by screen position: MediaPipe's left/right label flips when fingers curl or the back of the hand shows.
-function sidesOf(landmarks: NormalizedLandmark[][]): Side[] {
-  const xs = landmarks.map((lm) => 1 - lm[9].x);
+// A lone hand stays with the side it was last on, so crossing the middle doesn't hand it to the other puppet.
+function sidesOf(xs: number[], lastX: Record<Side, number>): Side[] {
   if (xs.length === 2) return xs[0] <= xs[1] ? ['left', 'right'] : ['right', 'left'];
-  return xs.map((x) => (x < 0.5 ? 'left' : 'right'));
+  return xs.map((x) => (Math.abs(x - lastX.left) <= Math.abs(x - lastX.right) ? 'left' : 'right'));
 }
 
 export class HandTracker {
   // Reports the two hands closest to the camera each frame, so people standing behind are ignored
-  async start(parent: HTMLElement, onFrame: (hands: Partial<Record<Side, HandPose>>) => void): Promise<void> {
-    const vision = await FilesetResolver.forVisionTasks(WASM);
-    const options = (delegate: 'GPU' | 'CPU') => ({
-      baseOptions: { modelAssetPath: MODEL, delegate },
-      runningMode: 'VIDEO' as const,
-      numHands: 2,
-    });
-    const landmarker = await HandLandmarker.createFromOptions(vision, options('GPU'))
-      .catch(() => HandLandmarker.createFromOptions(vision, options('CPU')));
+  async start(parent: HTMLElement, onFrame: (hands: Partial<Record<Side, HandPose>>) => void, isActive: () => boolean): Promise<void> {
+    const toMainThread = (err: unknown): Promise<Detector> => {
+      console.warn('Hand tracking worker failed, using the main thread:', err);
+      return startMainThread();
+    };
+    let detect = await startWorker().catch(toMainThread);
 
     const box = document.createElement('figure');
     box.className = 'cam';
@@ -96,26 +149,53 @@ export class HandTracker {
     overlay.height = 240;
     let lastTime = -1;
     let lastDetect = -Infinity;
+    let busy = false;
+    const smoothers: Record<Side, PoseSmoother> = { left: new PoseSmoother(), right: new PoseSmoother() };
+    const lastX = { ...SIDE_START };
+    const lastSeen: Record<Side, number> = { left: -Infinity, right: -Infinity };
 
     const tick = (now: number): void => {
       requestAnimationFrame(tick);
-      // Hand detection runs on the main thread, so it is capped at about 25 a second to leave room for the stage
-      if (now - lastDetect < DETECT_MS) return;
+      // One frame at a time, at the capped rate
+      if (busy || now - lastDetect < DETECT_MS) return;
+      // Nothing reads the hands on the start screen: one pass warms the model up, then it rests until Play
+      const showing = parent.closest('.show-cam') !== null;
+      if (lastTime >= 0 && !showing && !isActive()) return;
       if (video.readyState < 2 || video.currentTime === lastTime) return;
       lastTime = video.currentTime;
       lastDetect = now;
+      busy = true;
+      detect(video, now)
+        .then((landmarks) => read(landmarks, showing), async (err: unknown) => { detect = await toMainThread(err); })
+        .catch((err: unknown) => console.error('Hand tracking unavailable:', err))
+        .finally(() => { busy = false; });
+    };
 
-      const res = landmarker.detectForVideo(video, now);
+    const read = (landmarks: NormalizedLandmark[][], showing: boolean): void => {
       const aspect = video.videoWidth / video.videoHeight;
-      const closest = res.landmarks
+      const closest = landmarks
         .map((lm) => ({ lm, pose: toPose(lm, aspect) }))
         .sort((a, b) => b.pose.size - a.pose.size)
         .slice(0, 2);
-      const sides = sidesOf(closest.map((c) => c.lm));
+      if (closest.length === 2) {
+        const [a, b] = [closest[0].pose, closest[1].pose];
+        if (Math.hypot((a.cx - b.cx) * aspect, a.cy - b.cy) < a.size * SAME_HAND) closest.pop();
+      }
+      const time = performance.now();
+      for (const side of ['left', 'right'] as Side[]) {
+        if (time - lastSeen[side] > SIDE_FORGET_MS) lastX[side] = SIDE_START[side];
+      }
+      const sides = sidesOf(closest.map((c) => c.pose.cx), lastX);
       const hands: Partial<Record<Side, HandPose>> = {};
-      closest.forEach((c, n) => { hands[sides[n]] = c.pose; });
+      closest.forEach((c, n) => {
+        const side = sides[n];
+        lastX[side] = c.pose.cx;
+        lastSeen[side] = time;
+        hands[side] = smoothers[side].smooth(c.pose, time);
+      });
       onFrame(hands);
 
+      if (!showing) return;
       octx.clearRect(0, 0, overlay.width, overlay.height);
       closest.forEach(({ lm }, i) => {
         const X = (n: number): number => (1 - lm[n].x) * overlay.width;

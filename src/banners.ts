@@ -13,10 +13,11 @@ const HANDS_GONE_SECONDS = 2.5;
 interface GuideRow { finger: Finger; name: Key; does: Key; }
 
 const GUIDE: GuideRow[] = [
+  { finger: 'index', name: 'guide.index', does: 'guide.index.does' },
   { finger: 'middle', name: 'guide.middle', does: 'guide.middle.does' },
   { finger: 'ring', name: 'guide.ring', does: 'guide.ring.does' },
-  { finger: 'thumb', name: 'guide.thumb', does: 'guide.thumb.does' },
   { finger: 'pinky', name: 'guide.pinky', does: 'guide.pinky.does' },
+  { finger: 'thumb', name: 'guide.thumb', does: 'guide.thumb.does' },
 ];
 
 interface Step {
@@ -28,27 +29,27 @@ interface Step {
 
 const STEPS: Step[] = [
   {
-    name: 'step.arms', how: 'step.arms.how', fingers: ['thumb', 'pinky'],
-    done: (h) => h.fingers.thumb > 0.6 && h.fingers.pinky > 0.6,
+    name: 'step.arms', how: 'step.arms.how', fingers: ['index', 'middle'],
+    done: (h) => h.fingers.index > 0.6 && h.fingers.middle > 0.6,
   },
   {
-    name: 'step.head', how: 'step.head.how', fingers: ['middle'],
-    done: (h) => h.fingers.middle < 0.35,
+    name: 'step.head', how: 'step.head.how', fingers: ['pinky'],
+    done: (h) => h.fingers.pinky < 0.35,
   },
   {
-    name: 'step.one', how: 'step.one.how', fingers: ['pinky'],
-    done: (h) => h.fingers.pinky < 0.4 && h.fingers.thumb > 0.5,
+    name: 'step.one', how: 'step.one.how', fingers: ['index'],
+    done: (h) => h.fingers.index < 0.4 && h.fingers.middle > 0.5,
   },
   {
-    name: 'step.other', how: 'step.other.how', fingers: ['thumb'],
-    done: (h) => h.fingers.thumb < 0.4 && h.fingers.pinky > 0.5,
+    name: 'step.other', how: 'step.other.how', fingers: ['middle'],
+    done: (h) => h.fingers.middle < 0.4 && h.fingers.index > 0.5,
   },
   {
     name: 'step.waist', how: 'step.waist.how', fingers: ['ring'],
     done: (h) => h.fingers.ring < 0.35,
   },
   {
-    name: 'step.spin', how: 'step.spin.how', fingers: ['thumb', 'index'],
+    name: 'step.spin', how: 'step.spin.how', fingers: ['thumb', 'pinky'],
     done: (h) => h.pinch < 0.32,
   },
 ];
@@ -63,6 +64,7 @@ function el(tag: string, className: string, parent: HTMLElement, key: Key | null
 
 export class FingerGuide {
   private bars = new Map<Finger, HTMLElement>();
+  private shown: HandPose | null | undefined;
 
   constructor(stage: HTMLElement) {
     const panel = el('aside', 'banner banner-right', stage);
@@ -94,6 +96,9 @@ export class FingerGuide {
 
   // Each bar moves with the real finger, so people can see what the camera reads
   show(hand: HandPose | null): void {
+    // Hands arrive slower than frames, so most frames have nothing new to write
+    if (hand === this.shown) return;
+    this.shown = hand;
     for (const [finger, bar] of this.bars) {
       bar.style.width = `${(hand ? hand.fingers[finger] : 0) * 100}%`;
     }

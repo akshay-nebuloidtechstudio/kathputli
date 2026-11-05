@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Yatra+One&family=Noto+Sans+Devanagari:wght@400;700&family=Rajdhani:wght@500;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Yatra+One&family=Cinzel:wght@400;600&family=Playfair+Display:ital,wght@1,700&family=Noto+Sans+Devanagari:wght@400;700&family=Rajdhani:wght@500;700&display=swap');
 
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: 'Rajdhani', 'Noto Sans Devanagari', sans-serif; }
 body { display: flex; align-items: center; justify-content: center; }
@@ -9,18 +9,20 @@ body { display: flex; align-items: center; justify-content: center; }
 /* ── src/start ─────────────────────────────────────────────────────────── */
 
 #start-screen {
+  --gold: #ca9c41;
+  --amber: #d68010;
+  --light-gold: #ffd58a;
+  --dark-brown: #241006;
+  --cream: #f5e6c8;
   position: absolute;
   inset: 0;
-  /* the puppet stage shows through, blurred */
-  background: rgba(8, 4, 6, 0.35);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: radial-gradient(ellipse 60% 55% at center, transparent 0%, rgba(10, 4, 0, 0.78) 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   z-index: 1000;
-  font-family: 'Rajdhani', sans-serif;
+  padding: 3% 0 9.5% 0;
   overflow: hidden;
 }
 
@@ -28,116 +30,195 @@ body { display: flex; align-items: center; justify-content: center; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.3em;
-  margin-bottom: 4%;
-  margin-top: -4%;
+  gap: 0;
+  text-align: center;
 }
+.ss-title-first {
+  display: flex;
+  align-items: center;
+  gap: 1cqw;
+  width: min(26cqw, 70%);
+  font-family: 'Cinzel', 'Noto Sans Devanagari', serif;
+  font-weight: 600;
+  font-size: clamp(22px, 3.4vw, 46px);
+  color: var(--light-gold);
+  letter-spacing: 0.08em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+  line-height: 1.2;
+}
+.ss-title-first::before,
+.ss-title-first::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold));
+}
+.ss-title-first::after { background: linear-gradient(90deg, var(--gold), transparent); }
 .ss-title-main {
-  font-family: 'Yatra One', serif;
-  font-size: clamp(40px, 7.5vw, 90px);
-  color: #f5a623;
-  letter-spacing: 0.04em;
-  text-shadow: 0 0 40px rgba(245, 166, 35, 0.4);
+  font-family: 'Playfair Display', 'Noto Sans Devanagari', serif;
+  font-style: italic;
+  font-weight: 700;
+  font-size: clamp(32px, 6vw, 80px);
+  color: var(--gold);
+  letter-spacing: 0.01em;
+  text-shadow: 0 0 40px rgba(214, 128, 16, 0.45);
   line-height: 1.15;
+  max-width: 85cqw;
 }
 
-.ss-card {
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
-  padding: 1em 2.5em;
+/* A thin gold line on each side, like the title's dividers */
+.ss-tagline {
+  display: flex;
+  align-items: center;
+  gap: 1cqw;
+  width: min(42cqw, 90%);
+  font-family: 'Rajdhani', sans-serif;
+  font-size: clamp(11px, 1.1vw, 16px);
+  color: var(--cream);
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
   text-align: center;
-  margin-bottom: 3.5%;
-  max-width: 55%;
-  font-size: clamp(13px, 1.8vw, 22px);
-  color: #e8e8e8;
-  font-weight: 500;
+  font-weight: 600;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
 }
-.ss-instructions {
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
-  padding: 0.8em 1.6em;
-  margin-bottom: 3%;
-  max-width: 60%;
-  color: #e8e8e8;
+.ss-tagline::before,
+.ss-tagline::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold));
 }
-.ss-instructions-title {
-  font-family: 'Yatra One', serif;
-  font-size: clamp(16px, 1.6vw, 22px);
-  color: #f5a623;
-  text-align: center;
-  margin-bottom: 0.4em;
-}
-.ss-instructions-grid {
-  display: grid;
-  grid-template-columns: repeat(2, auto);
-  column-gap: 1.5em;
-  row-gap: 0.2em;
+.ss-tagline::after { background: linear-gradient(90deg, var(--gold), transparent); }
+
+.ss-gestures {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
   justify-content: center;
-  font-size: clamp(11px, 1.15vw, 15px);
-}
-.ss-instructions-row { display: contents; }
-.ss-instructions-row span:first-child { font-weight: 700; }
-.ss-instructions-row span:last-child { color: #f5a623; text-align: right; }
-.ss-instructions-note {
-  margin-top: 0.5em;
-  text-align: center;
-  font-size: clamp(10px, 1vw, 13px);
-  color: #cfc4b0;
+  width: 100%;
 }
 
-.ss-btn-wrap {
-  position: relative;
-  display: block;
-  padding: 0;
-  border: 0;
-  background: none;
-  width: clamp(130px, 20vw, 230px);
-  height: clamp(130px, 20vw, 230px);
-  margin-bottom: 2.5%;
-  cursor: pointer;
+.ss-gesture-row {
+  display: flex;
+  gap: clamp(2.5cqw, 5vw, 8vw);
+  align-items: flex-end;
 }
-.ss-btn-wrap:focus-visible { outline: 3px solid #fff; outline-offset: 6px; }
-.ss-btn-ring {
-  position: absolute;
-  inset: -5%;
-  border-radius: 50%;
-  border: 2px dashed rgba(245, 166, 35, 0.6);
-  animation: ss-spin 12s linear infinite;
-}
-@keyframes ss-spin { to { transform: rotate(360deg); } }
 
-.ss-btn {
-  position: absolute;
-  inset: 6%;
-  background: #f5a623;
-  border-radius: 50%;
+.ss-gesture {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 0.1em;
-  box-shadow: 0 0 30px rgba(245, 166, 35, 0.5);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-  user-select: none;
+  gap: 0.8cqw;
 }
-.ss-btn:hover  { transform: scale(1.05); box-shadow: 0 0 50px rgba(245, 166, 35, 0.7); }
-.ss-btn:active { transform: scale(0.97); }
 
-.ss-btn-hand  { font-size: clamp(24px, 4vw, 48px); line-height: 1; }
-.ss-btn-label {
-  font-size: clamp(16px, 2.4vw, 30px);
+.ss-gesture-icon {
+  width: clamp(32px, 4.5cqw, 56px);
+  height: clamp(32px, 4.5cqw, 56px);
+  object-fit: contain;
+}
+
+.ss-gesture span {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: clamp(12px, 1.4cqw, 20px);
   font-weight: 700;
-  color: #1a0a00;
+  color: var(--cream);
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+
+.ss-btn-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: 4%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  width: 62cqw;
+  z-index: 1001;
+}
+.ss-btn-wrap:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+
+/* A single thin line on each side of the Play button, thin at the outer end */
+.ss-btn-label {
+  flex: none;
+  width: 20cqw;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 213, 138, 0.8));
+}
+.ss-btn-label:last-of-type { background: linear-gradient(90deg, rgba(255, 213, 138, 0.8), transparent); }
+
+.ss-btn-diamond {
+  flex: none;
+  margin: 0 0.6cqw;
+  font-size: 1.3cqw;
+  color: var(--gold);
+  opacity: 0.9;
+}
+
+.ss-btn {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #ca9c41 0%, #c48829 50%, #d68010 100%);
+  color: #241006;
+  border: 1px solid #FFD58A;
+  border-radius: 3.5cqw;
+  padding: 1.3cqw 3.4cqw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.2cqw;
+  box-shadow: 0 12px 40px rgba(245, 166, 35, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  cursor: pointer;
+  user-select: none;
+  flex: 1;
+  white-space: nowrap;
+}
+/* Touch screen: no hover reaction, just a slow shine sweep */
+.ss-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.55) 50%, transparent 60%);
+  transform: translateX(-120%);
+  animation: ss-shine 3.2s ease-in-out infinite;
+}
+@keyframes ss-shine {
+  0%, 60% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+.ss-btn:active { transform: translateY(1px); }
+
+.ss-play-icon {
+  font-size: 1.6cqw;
+  color: #241006;
+  font-weight: 700;
+}
+
+.ss-btn-text {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 1.7cqw;
+  font-weight: 700;
+  color: #241006;
   line-height: 1.1;
+  letter-spacing: 0.02em;
+}
+
+.ss-arrow {
+  font-size: 1.4cqw;
+  color: #241006;
 }
 
 #start-screen.fade-out { animation: ss-fadeout 0.5s ease forwards; }
 @keyframes ss-fadeout  { to { opacity: 0; pointer-events: none; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .ss-btn-ring, .language-menu { animation: none; }
+  .ss-btn-ring, .language-menu, .ss-btn-label::before, .ss-btn-label::after, .ss-btn::after { animation: none; }
 }
 
 /* ── src/hands ─────────────────────────────────────────────────────────── */
@@ -186,14 +267,35 @@ body { display: flex; align-items: center; justify-content: center; }
 
 /* ── src/footer ────────────────────────────────────────────────────────── */
 
-.site-footer { left: 0; right: 0; bottom: 0; height: 5.8%; padding: 0 1.2cqw; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; gap: 1cqw; color: #cfc4b0; font-size: 0.95cqw; background: linear-gradient(to top, rgba(8, 4, 6, 0.95), rgba(8, 4, 6, 0.72)); border-top: 1px solid rgba(245, 166, 35, 0.35); z-index: 1100; }
-.back-button { padding: 0.35cqw 1cqw; font: inherit; font-weight: 700; color: #f7efe0; background: transparent; border: 1px solid #f5a623; border-radius: 2cqw; cursor: pointer; }
+/* Same floating position on every screen: no bar, sound/language stay bottom-right, back sits on the same line at bottom-left */
+.site-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 4%;
+  padding: 0 4%;
+  box-sizing: border-box;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1cqw;
+  color: #cfc4b0;
+  font-size: 0.95cqw;
+  background: transparent;
+  border-top: none;
+  z-index: 1001;
+  /* The bar spans the full width even though it's invisible in the middle; without this
+     that empty middle strip sits in front of the Play button and swallows its clicks */
+  pointer-events: none;
+}
+.footer-left, .footer-right { pointer-events: auto; }
+.back-button { padding: 0.45cqw 1cqw; font: inherit; font-size: 1.35cqw; font-weight: 700; color: #ca9c41; background: transparent; border: 1px solid #FFD58A; border-radius: 2cqw; cursor: pointer; }
 .back-button:hover { background: rgba(245, 166, 35, 0.2); }
 /* Hidden Back keeps its space, so the language button does not move */
 .back-button[hidden] { display: inline-block; visibility: hidden; }
 .footer-left { position: relative; display: flex; }
 .footer-right { display: flex; align-items: center; gap: 1cqw; }
-.sound-button { width: 3.2cqw; height: 3.2cqw; display: flex; align-items: center; justify-content: center; padding: 0; color: #f7efe0; background: transparent; border: 1px solid #f5a623; border-radius: 50%; cursor: pointer; }
+.sound-button { width: 3.2cqw; height: 3.2cqw; display: flex; align-items: center; justify-content: center; padding: 0; color: #ca9c41; background: transparent; border: 1px solid #FFD58A; border-radius: 50%; cursor: pointer; }
 .sound-button:hover { background: rgba(245, 166, 35, 0.2); }
 .sound-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .sound-button svg { width: 1.6cqw; height: 1.6cqw; }
@@ -203,8 +305,8 @@ body { display: flex; align-items: center; justify-content: center; }
 .session-timer[hidden] { display: none; }
 
 .footer-language { position: relative; }
-.language-button { display: flex; align-items: center; gap: 0.45cqw; padding: 0.45cqw 1cqw; font: inherit; font-size: 1.35cqw; font-weight: 700; color: #1a0a00; background: #f5a623; border: 0; border-radius: 2cqw; cursor: pointer; }
-.language-button:hover { background: #ffbc47; }
+.language-button { display: flex; align-items: center; gap: 0.45cqw; padding: 0.45cqw 1cqw; font: inherit; font-size: 1.35cqw; font-weight: 700; color: #ca9c41; background: transparent; border: 1px solid #FFD58A; border-radius: 2cqw; cursor: pointer; }
+.language-button:hover { background: rgba(245, 166, 35, 0.2); }
 .language-button:focus-visible, .language-menu button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .language-button svg { width: 1.5cqw; height: 1.5cqw; }
 .language-caret { font-size: 0.6cqw; transition: transform 0.15s ease; }

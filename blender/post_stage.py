@@ -163,7 +163,9 @@ dimmed = b * PAINTING_OPACITY + NIGHT * (1 - PAINTING_OPACITY)
 b = b * (1 - m) + dimmed * m
 
 # Dim the upper side props (tents, camels, shelf pots). Runs before the sky, so empty sky (black) is untouched
-SIDE_DARK = 0.15                                         # how bright the side props stay
+SIDE_DARK = 0.15                                         # how bright the lower side props stay (camels, shelf pots)
+SIDE_TOP_DARK = 0.5                                      # how bright the tents stay, so their tops and lights show
+SIDE_SPLIT = (975, 1085)                                 # rows where the tents' brightness fades into the camels' dark
 SIDE_BOXES = [(0, 560, 300, 1500), (3100, W, 300, 1700)]  # x0, x1, y0, y1 in 3840 x 2160, soft-edged
 
 
@@ -174,7 +176,9 @@ def side_shade(img: np.ndarray, protect=1.0) -> np.ndarray:
     d = cv2.GaussianBlur(d, (0, 0), 90) * protect
     luma = img[..., 0] * .114 + img[..., 1] * .587 + img[..., 2] * .299
     lamp = np.clip((luma - 190) / 55, 0, 1)                # bulbs and lantern glass stay bright
-    return img * (1 - d * (1 - SIDE_DARK) * (1 - lamp))[..., None]
+    s = np.clip((SIDE_SPLIT[1] - np.arange(H, dtype=np.float32)) / (SIDE_SPLIT[1] - SIDE_SPLIT[0]), 0, 1)
+    dark = (SIDE_DARK + (SIDE_TOP_DARK - SIDE_DARK) * s * s * (3 - 2 * s))[:, None]
+    return img * (1 - d * (1 - dark) * (1 - lamp))[..., None]
 
 
 b = side_shade(b)
@@ -229,9 +233,39 @@ def centre_mask() -> np.ndarray:
     return soft
 
 
+# ---------- the side lights: lit lantern panes and a warm glow round every light ----------
+
+PANES = [(493, 535, 612, 686), (550, 576, 614, 690), (3264, 3291, 612, 686), (3304, 3349, 612, 686)]  # x0, x1, y0, y1
+BULBS = [(5, 866), (243, 866), (117, 934), (365, 934), (506, 938), (542, 876), (578, 944),
+         (3287, 904), (3343, 894), (3368, 892), (3431, 885), (3505, 876), (3401, 948), (3465, 944),
+         (3546, 938), (3318, 958), (3256, 963), (3691, 934), (3814, 866)]
+LANTERNS = [(530, 650), (3310, 650)]
+GLOW_COLOUR = np.array([70, 158, 255], np.float32) / 255   # BGR
+
+
+def light_up(img: np.ndarray, where=1.0) -> np.ndarray:
+    """Lights the panes, then adds the glow. where = 0 keeps a pixel as it is."""
+    img = img.copy()
+    for x0, x1, y0, y1 in PANES:
+        pane = img[y0:y1, x0:x1]
+        warm = (pane[..., 2] - pane[..., 0] >= 6)[..., None]
+        v = 1 - np.abs((np.arange(y0, y1, dtype=np.float32) - (y0 + y1) / 2) / ((y1 - y0) / 2))
+        lit = np.stack([40 + 70 * v, 125 + 85 * v, 235 + 20 * v], axis=1)[:, None, :]
+        img[y0:y1, x0:x1] = pane * (1 - warm * .7) + lit * warm * .7
+    yy, xx = np.mgrid[:H, :W].astype(np.float32)
+    g = np.zeros((H, W), np.float32)
+    for lights, s1, a1, s2, a2 in ((BULBS, 9, .55, 42, .075), (LANTERNS, 48, .3, 135, .09)):
+        for cx, cy in lights:
+            dd = (xx - cx) ** 2 + (yy - cy) ** 2
+            g += a1 * np.exp(-dd / (2 * s1 * s1)) + a2 * np.exp(-dd / (2 * s2 * s2))
+    q = np.clip(g, 0, 1)[..., None] * where
+    return img + (255 - img) * q * GLOW_COLOUR
+
+
 cm = centre_mask()
 np.save(f'{out}/centre_mask.npy', cm)
 b = keep_back * cm[..., None] + b * (1 - cm[..., None])
+b = light_up(b)
 cv2.imwrite(f'{out}/back.png', np.clip(np.rint(b), 0, 255).astype(np.uint8), [cv2.IMWRITE_PNG_COMPRESSION, 9])
 
 # The front layer is the raw render (holdout at the puppet line), with the old centre pasted back
@@ -239,5 +273,7 @@ theatre = cv2.dilate((keep_front[..., 3] > 0).astype(np.uint8), cv2.getStructuri
 shaded = front.astype(np.float32)
 shaded[..., :3] = side_shade(shaded[..., :3], 1 - cv2.GaussianBlur(theatre.astype(np.float32), (0, 0), 2))
 res = keep_front.astype(np.float32) * cm[..., None] + shaded * (1 - cm[..., None])
+# The glow falls on side objects in this layer, never on the theatre itself
+res[..., :3] = light_up(res[..., :3], (keep_front[..., 3:] == 0).astype(np.float32))
 cv2.imwrite(f'{out}/front.png', np.clip(np.rint(res), 0, 255).astype(np.uint8), [cv2.IMWRITE_PNG_COMPRESSION, 9])
 print('done')

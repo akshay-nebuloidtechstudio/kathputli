@@ -5,34 +5,51 @@ export interface StartScreen {
   hide(): void;
 }
 
+// Each gesture icon is a hand photo with the finger that controls it highlighted gold
+function handIcon(finger: string): string {
+  return `<img class="ss-gesture-icon" src="/gesture-icons/${finger}.png" alt="" />`;
+}
+
+const HEAD_ICON = handIcon('pinky');
+const WAIST_ICON = handIcon('ring');
+const ARM_ICON = handIcon('index');
+const OTHER_ARM_ICON = handIcon('middle');
+const JUMP_ICON = handIcon('thumb');
+const SPIN_ICON = handIcon('pinch');
+
 // The overlay sits over the blurred puppet stage; Play starts a 60 second session
 export function createStartScreen(root: HTMLElement, onPlay: () => void): StartScreen {
   const overlay = document.createElement('div');
   overlay.id = 'start-screen';
   overlay.innerHTML = `
     <div class="ss-title">
+      <div class="ss-title-first" data-i18n="start.title.first"></div>
       <div class="ss-title-main" data-i18n="start.title"></div>
-      <div class="ss-card" data-i18n="start.tagline"></div>
     </div>
 
-    <div class="ss-instructions">
-      <div class="ss-instructions-title" data-i18n="guide.title"></div>
-      <div class="ss-instructions-grid">
-        <div class="ss-instructions-row"><span data-i18n="guide.middle"></span><span data-i18n="guide.middle.does"></span></div>
-        <div class="ss-instructions-row"><span data-i18n="guide.ring"></span><span data-i18n="guide.ring.does"></span></div>
-        <div class="ss-instructions-row"><span data-i18n="guide.thumb"></span><span data-i18n="guide.thumb.does"></span></div>
-        <div class="ss-instructions-row"><span data-i18n="guide.pinky"></span><span data-i18n="guide.pinky.does"></span></div>
-        <div class="ss-instructions-row"><span data-i18n="guide.pinch"></span><span data-i18n="guide.pinch.does"></span></div>
-        <div class="ss-instructions-row"><span data-i18n="guide.circle"></span><span data-i18n="guide.circle.does"></span></div>
+    <div class="ss-tagline" data-i18n="start.tagline"></div>
+
+    <div class="ss-gestures">
+      <div class="ss-gesture-row">
+        <div class="ss-gesture">${HEAD_ICON}<span data-i18n="guide.pinky.does"></span></div>
+        <div class="ss-gesture">${WAIST_ICON}<span data-i18n="guide.ring.does"></span></div>
+        <div class="ss-gesture">${ARM_ICON}<span data-i18n="guide.index.does"></span></div>
+        <div class="ss-gesture">${OTHER_ARM_ICON}<span data-i18n="guide.middle.does"></span></div>
+        <div class="ss-gesture">${JUMP_ICON}<span data-i18n="guide.thumb.does"></span></div>
+        <div class="ss-gesture">${SPIN_ICON}<span data-i18n="guide.pinch.does"></span></div>
       </div>
-      <div class="ss-instructions-note" data-i18n="guide.hands"></div>
     </div>
 
     <button type="button" class="ss-btn-wrap" id="ss-btn-wrap">
-      <span class="ss-btn-ring"></span>
+      <span class="ss-btn-label"></span>
+      <span class="ss-btn-diamond">◆</span>
       <span class="ss-btn">
-        <span class="ss-btn-label" data-i18n="start.button"></span>
+        <span class="ss-play-icon">▶</span>
+        <span class="ss-btn-text" data-i18n="start.button"></span>
+        <span class="ss-arrow">→</span>
       </span>
+      <span class="ss-btn-diamond">◆</span>
+      <span class="ss-btn-label"></span>
     </button>
   `;
   root.appendChild(overlay);

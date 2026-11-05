@@ -20,18 +20,18 @@ colors:
 typography:
   display:
     fontFamily: "'Yatra One', serif"
-    fontSize: "clamp(40px, 7.5vw, 90px)"
+    fontSize: "4.7cqw"
     fontWeight: 400
     lineHeight: 1.15
     letterSpacing: "0.04em"
   title:
     fontFamily: "'Yatra One', serif"
-    fontSize: "1.55cqw"
+    fontSize: "1.9cqw"
     fontWeight: 400
     lineHeight: 1.15
   body:
     fontFamily: "'Rajdhani', 'Noto Sans Devanagari', sans-serif"
-    fontSize: "clamp(13px, 1.8vw, 22px)"
+    fontSize: "1.6cqw"
     fontWeight: 500
   label:
     fontFamily: "'Rajdhani', 'Noto Sans Devanagari', sans-serif"
@@ -81,7 +81,7 @@ A visitor steps into a dim tent. One warm lamp is the only light on the controls
 
 The product is a touchless kiosk at a fair. Adults and children stand in front of a camera and use their hands. The interface must be readable at a distance, short in its words, and quiet enough that the stage stays the centre of attention.
 
-**Current build and direction.** The shipped interface is dark, with amber as the only accent, and it already follows the flat lamp-glow rule below. The brief asks for something more clearly rooted in Rajasthan, unique and not a plain professional look. The confirmed Rajasthan reference is the jharokha arch and carved stone. Arches and carved edges are direction, not yet built into the interface shell.
+**Current build and direction.** The shipped interface is dark, with amber as the only accent, and it already follows the flat lamp-glow rule below. The brief asks for something more clearly rooted in Rajasthan, unique and not a plain professional look. The confirmed Rajasthan reference is the jharokha arch and carved stone. Arches and carved edges are still direction for the interface shell; the stage itself carries the arch.
 
 **Key Characteristics:**
 - One warm lamp: amber is the only interface accent.
@@ -126,19 +126,19 @@ A warm, near-black palette with one amber accent. The puppet artwork has its own
 **Character:** A carved, theatrical display face for the name, paired with a plain, slightly condensed sans for everything a visitor has to read quickly.
 
 ### Hierarchy
-- **Display** (Yatra One, 400, clamp(40px, 7.5vw, 90px), line-height 1.15, +0.04em): the product title on the start screen.
-- **Title** (Yatra One, 400, 1.55cqw, line-height 1.15): panel headings in the finger guide.
-- **Body** (Rajdhani, 500, clamp(13px, 1.8vw, 22px)): the start-screen tagline on its card.
+- **Display** (Yatra One, 400, 4.7cqw, line-height 1.15, +0.04em): the product title on the start screen.
+- **Title** (Yatra One, 400, 1.9cqw, line-height 1.15): panel headings in the finger guide and the raise-your-hands hint.
+- **Body** (Rajdhani, 500, 1.6cqw): the start-screen tagline, as plain text.
 - **Label** (Rajdhani, 700, 0.98cqw, line-height 1.25): finger names, the Play label and the language name.
 
 ### Named Rules
-**The Joined Letters Rule.** In the Indic scripts, letter-spacing is zero. Spaced letters break apart joined characters, so `:root[lang="hi"]` clears the spacing.
+**The Joined Letters Rule.** In the Indic scripts, letter-spacing is zero. Spaced letters break apart joined characters, so `:root:not([lang="en"])` clears the spacing.
 
 **The Plain Labels Rule.** Labels are the body face, in sentence or lower case, with no tracked capitals. Words are short enough to read from a step back.
 
 ## Layout
 
-The stage is a 16:9 frame, scaled to fit the screen, and most sizes are container-query units (cqw) of the stage width, so the layout scales as one picture. The footer is 5.8% of the stage height at the bottom. The left column (camera) is 12.2% of the width, starting 0.8% from the left. The finger-guide and dance panels sit on the right. On the start screen, the title and tagline stack in the centre, with the Play control below.
+The stage is a 16:9 frame, scaled to fit the screen, and most sizes are container-query units (cqw) of the stage width, so the layout scales as one picture. The footer is 5.8% of the stage height at the bottom. The left column (camera) is 12.2% of the width, starting 0.8% from the left. The finger-guide and dance panels sit on the right. The start screen is deliberately open, with four things evenly spaced and no panels: the title, one line of tagline, the Play control, and a single row with the two hands and what each fingertip does. All of its sizes are in cqw, so it can never overflow the frame. During a session, a raise-your-hands hint sits over the roof when the camera sees no hands, clear of the puppets.
 
 The container is never wider than the 16:9 frame. Gutters grow with the screen, the frame does not.
 
@@ -159,14 +159,14 @@ The one drop shadow is the open language menu, which lifts it off the footer.
 
 ## Shapes
 
-Round, like lamp glass. Controls are circles (the Play button, the sound button) or pills (the back and language buttons). Panels have small, even corners (0.8cqw). Text-sized things use the smallest radius (0.4cqw), and the start-screen card uses 12px.
+Round, like lamp glass. Controls are circles (the Play button, the sound button) or pills (the back and language buttons). Panels have small, even corners (0.8cqw). Text-sized things use the smallest radius (0.4cqw).
 
-The jharokha arch is the confirmed Rajasthan shape direction. It is not yet built into the shell.
+The jharokha arch is the confirmed Rajasthan shape direction. It was tried on start-screen panels and removed, because the screen felt cluttered. Keep that screen free of panels.
 
 ## Components
 
 ### Play Button
-- **Shape:** circle, 20vw wide, between 130px and 230px, with a dashed amber ring (60% amber) turning slowly around it, 5% wider than the button on each side. The label is 2.4vw, between 16px and 30px, so it reads from a step back.
+- **Shape:** circle, 15cqw wide, with a dashed amber ring (60% amber) turning slowly around it, 5% wider than the button on each side. The label is 2.4cqw, so it reads from a step back.
 - **Primary:** amber fill, ink label, amber glow.
 - **Hover / Focus:** hover brightens to Lamp Amber Bright and grows the glow; press shrinks to 0.97. Focus shows a 3px white ring, 6px outside the circle.
 
@@ -184,8 +184,12 @@ The jharokha arch is the confirmed Rajasthan shape direction. It is not yet buil
 - **Shape:** rounded panel, Shade Plum at 72% opacity, a thin amber border, cream text.
 - **Rows:** a finger row has a coloured dot, the name in bold, and what it does in its finger colour.
 
-### Start Card
-- **Shape:** 12px radius, translucent white fill at 7%, a 12% white border, cream text.
+### Start-Screen Legend
+- **Row:** no panel. Two open hands, thumbs inward, with each fingertip in its finger colour, either side of what each finger does (1.6cqw, bold) in that same colour. It explains the moves to visitors who may not read the text.
+
+### Raise-Your-Hands Hint and Timer
+- **Hint:** a panel over the roof, shown 1.5 seconds after the camera loses the hands in a session.
+- **Timer:** in the last 10 seconds it turns Lamp Amber Bright and gains the lamp glow.
 
 ## Do's and Don'ts
 
@@ -200,5 +204,6 @@ The jharokha arch is the confirmed Rajasthan shape direction. It is not yet buil
 - **Don't** add a second accent colour to the controls. The finger colours stay in the finger guide.
 - **Don't** put drop shadows on panels or cards at rest.
 - **Don't** use tracked uppercase labels. (The old top-corner labels that did this were removed.)
+- **Don't** crowd the start screen with cards or panels; it stays open.
 - **Don't** use a plain grey card or a blue primary button. Those read as a generic app.
 - **Don't** redraw or recolour the puppet artwork to match the interface. The stage is the centre of attention.

@@ -2,9 +2,10 @@
 
 import * as THREE from 'three';
 import { CONFIG } from './config';
+import { NO_GPU } from './gpu';
 import { FLOOR_Y, type Puppet } from './puppets';
 import {
-  paintLadyFace, paintManFace, paintManVest, paintPants, paintSkirt, paintWaistband, paintTurban,
+  paintLadyFace, paintManFace, paintManForearm, paintManSleeve, paintManVest, paintPants, paintSkirt, paintWaistband, paintTurban,
   paintFeather, paintVeil, FACE_COLORS, MAN_VEST, type FaceArea,
 } from './puppetArt';
 
@@ -190,8 +191,8 @@ function wrapOutline(o: Outline, opts: {
   });
 }
 
-// girth thickens the limb without changing its length
-interface BoneArt { file: string; scale: number; top: [number, number]; end: [number, number]; depth: number; girth?: number; }
+// girth thickens the limb without changing its length; overpaint repaints the upright art, given where the limb starts and how long it is
+interface BoneArt { file: string; scale: number; top: [number, number]; end: [number, number]; depth: number; girth?: number; overpaint?: (ctx: CanvasRenderingContext2D, size: number, top: number, length: number) => void; }
 
 interface Limb { geometry: THREE.BufferGeometry; texture: THREE.Texture; length: number; }
 
@@ -221,7 +222,9 @@ function limbFromArt(img: HTMLImageElement, art: BoneArt): Limb {
 
   const outline = readOutline(canvas);
   const geometry = wrapOutline(outline, { originX: axisX, originY: topY, scaleX: art.scale * (art.girth ?? 1), scaleY: art.scale, depth: art.depth });
-  return { geometry, texture: toTexture(padded(canvas, size, size)), length: Math.hypot(dx, dy) * art.scale };
+  const painted = padded(canvas, size, size);
+  art.overpaint?.(painted.getContext('2d')!, size, topY, Math.hypot(dx, dy));
+  return { geometry, texture: toTexture(painted), length: Math.hypot(dx, dy) * art.scale };
 }
 
 function toTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
@@ -341,7 +344,7 @@ function neckMesh(neckY: number, fromY: number, toY: number, radius: number, sca
 
 const MAN_HEAD_NECK = 428;
 const MAN_HEAD_SCALE = 0.45;
-const MAN_FACE: [number, number][] = [[186, 0], [192, 55], [208, 85], [240, 100], [280, 102], [318, 100], [345, 88], [366, 58], [374, 0]];
+const MAN_FACE: [number, number][] = [[186, 0], [192, 55], [208, 85], [240, 100], [280, 102], [318, 104], [345, 100], [366, 76], [382, 0]];
 
 function buildManHead(head: THREE.Group): void {
   const S = MAN_HEAD_SCALE;
@@ -350,8 +353,8 @@ function buildManHead(head: THREE.Group): void {
   const DEPTH = 0.88;
 
   // Runs down into the chest so there is no gap, and the collar sits on its lower edge
-  head.add(neckMesh(N, 360, 440, 60, S));
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(64 * S, 7 * S, 10, 28), goldMaterial);
+  head.add(neckMesh(N, 360, 440, 74, S));
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(78 * S, 7 * S, 10, 28), goldMaterial);
   collar.rotation.x = Math.PI / 2;
   collar.position.y = y(436);
   head.add(collar);
@@ -477,9 +480,9 @@ function waistRing(half: number, depth: number, topY: number, bottomY: number, m
 
 const PANTS_CUFF = 18;
 const PANTS_PUFF = 34;
-const PANTS_HIP = 13;
-const PANTS_HIP_X = 28;
-const PANTS_SPREAD = 44;
+const PANTS_HIP = 18;
+const PANTS_HIP_X = 34;
+const PANTS_SPREAD = 46;
 const PANTS_FOOT_ROOM = 16;
 const SHOE_SPLAY = 0.55;
 const shoeMaterial = new THREE.MeshStandardMaterial({ color: '#6e1420', roughness: 0.55 });
@@ -502,11 +505,11 @@ function makeShoe(): THREE.Group {
 const pantsRadius = (t: number): number => PANTS_CUFF + PANTS_PUFF * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.7) + PANTS_HIP * (1 - t) ** 4;
 
 const MAN_LOOK: Look = {
-  torso: { file: 'men upperbody.png', scale: 0.66, scaleY: 0.4455, ax: 0.493, ay: 0.994, y: 5, depth: 0.72, waistFill: 0.4, overpaint: paintManVest, back: [[MAN_VEST, 1]] },
+  torso: { file: 'men upperbody.png', scale: 0.76, scaleY: 0.4455, ax: 0.493, ay: 0.994, y: 5, depth: 0.68, waistFill: 0.4, overpaint: paintManVest, back: [[MAN_VEST, 1]] },
   bones: [
-    { file: 'men biceps.png', scale: 0.29, top: [0.57, 0.09], end: [0.34, 0.93], depth: 0.95, girth: 1.4 },
-    { file: 'men forearm.png', scale: 0.38, top: [0.5, 0.09], end: [0.5, 0.92], depth: 0.95, girth: 1.3 },
-    { file: 'men hand.png', scale: 0.31, top: [0.5, 0.1], end: [0.45, 0.95], depth: 0.4, girth: 1.15 },
+    { file: 'men biceps.png', scale: 0.29, top: [0.57, 0.09], end: [0.34, 0.93], depth: 0.95, girth: 1.75, overpaint: paintManSleeve },
+    { file: 'men forearm.png', scale: 0.38, top: [0.5, 0.09], end: [0.5, 0.92], depth: 0.95, girth: 1.65, overpaint: paintManForearm },
+    { file: 'men hand.png', scale: 0.35, top: [0.5, 0.1], end: [0.45, 0.95], depth: 0.4, girth: 1.25 },
   ],
   headTop: (MAN_HEAD_NECK - 70) * MAN_HEAD_SCALE,
   buildHead: buildManHead,
@@ -726,7 +729,7 @@ class PuppetView {
     this.veilBend.x.value = puppet.nod * NOD_ANGLE;
 
     const floorRoom = clamp((FLOOR_Y - waist.y) / puppet.spec.hemY, 0.5, 1);
-    // Only a skirt flares and swings; pants keep their shape while he moves
+    // Only a skirt flares and swings while walking; pants keep their shape.
     const flare = look.skirt ? puppet.flare : 0;
     this.skirt.scale.set(1 + 0.3 * flare, Math.min(floorRoom, 1 - 0.12 * flare), 1 + 0.3 * flare);
     const sway = look.skirt ? Math.atan2(puppet.hemX - waist.x, puppet.spec.hemY) : 0;
@@ -809,7 +812,8 @@ class PuppetView {
 /* ---------- The stage's 3D layer ---------- */
 
 // Resolution steps the renderer falls back through when frames run long (software rendering is slow)
-const RENDER_SCALES = [1, 0.75, 0.5];
+const RENDER_SCALES = [1, 0.85, 0.7, 0.5];
+const NO_GPU_START_LEVEL = 2;
 const SLOW_FRAME_MS = 24;
 const SLOW_FRAMES_BEFORE_DROP = 30;
 
@@ -819,15 +823,18 @@ export class PuppetRenderer {
   private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
   private views: PuppetView[] = [];
-  private level = 0;
+  private level = NO_GPU ? NO_GPU_START_LEVEL : 0;
   private slowFrames = 0;
+  private sizeStale = false;
 
   constructor() {
-    this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, powerPreference: 'low-power' });
+    this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: !NO_GPU, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(1);
     this.resize();
     this.renderer.setClearColor(0x000000, 0);
     this.canvas = this.renderer.domElement;
+    // Applied in render(), because changing the buffer size blanks the canvas until the next draw
+    new ResizeObserver(() => { this.sizeStale = true; }).observe(this.canvas);
     const { width, height } = CONFIG.puppetCanvas;
 
     // Sees the z = 0 plane exactly as the old flat canvas, so the physics' pixel positions still line up with the stage
@@ -850,11 +857,14 @@ export class PuppetRenderer {
     this.views.push(view);
   }
 
-  // The CSS size stays put; only the drawing buffer shrinks, so the stage layout does not move
+  // The CSS size stays put; only the drawing buffer shrinks, so the stage layout does not move.
+  // Draws no more pixels than the screen shows: 1600 wide fills only a 4K display
   private resize(): void {
     const { width, height } = CONFIG.puppetCanvas;
-    const scale = RENDER_SCALES[this.level];
-    this.renderer.setSize(width * scale, height * scale, false);
+    const shown = this.renderer.domElement.clientWidth * window.devicePixelRatio;
+    const fit = shown > 0 ? Math.min(1, shown / width) : 1;
+    const scale = fit * RENDER_SCALES[this.level];
+    this.renderer.setSize(Math.round(width * scale), Math.round(height * scale), false);
   }
 
   // Called once per frame with the time since the last one. Drops resolution after sustained slow frames.
@@ -870,6 +880,10 @@ export class PuppetRenderer {
   }
 
   render(): void {
+    if (this.sizeStale) {
+      this.sizeStale = false;
+      this.resize();
+    }
     for (const view of this.views) view.update();
     this.renderer.render(this.scene, this.camera);
   }

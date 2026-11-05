@@ -4,10 +4,13 @@ const U = 1640;
 const PALM = 0.11 * U;
 const ITERATIONS = 10;
 const TWIRL_SECONDS = 1.6;
+const JUMP_SECONDS = 0.45;
+// A hop stays well under MAX_JUMP (110), so it never fights the hard head-string clamp
+const JUMP_HEIGHT = 70;
 const MAX_RISE = 60;
 const MAX_TORSO_TILT = 0.22;
 const MAX_HEAD_TILT = 0.3;
-const AIR_DRAG = 0.985;
+const AIR_DRAG = 0.975;
 const HEM_SPRING = 120;
 const HEM_DAMPING = 9;
 const HEM_MAX_SWING = 50;
@@ -57,9 +60,9 @@ export interface PuppetSpec {
 export const MAN: PuppetSpec = {
   crownY: -295,
   neckY: -127,
-  shoulder: [80, -117],
-  elbow: [98, -45],
-  wrist: [102, 45],
+  shoulder: [93, -117],
+  elbow: [111, -45],
+  wrist: [115, 45],
   hemY: 374,
   hemRadius: 158,
   waistHalf: 40,
@@ -93,6 +96,7 @@ export class Puppet {
   readonly joints = {} as Record<Joint, Particle>;
   readonly anchors: Record<Anchor, Point>;
   armed = true;
+  jumpArmed = true;
 
   // Built once: step() and stayOnHeadString() run many times a second and must not allocate
   private allJoints: Particle[] = [];
@@ -113,6 +117,8 @@ export class Puppet {
   private armLift: number;
   private hemSpeed = 0;
   private twirlStart = -1;
+  private jumpStart = -1;
+  private jumpLift = 0;
 
   constructor(spec: PuppetSpec, homeX: number) {
     this.spec = spec;
@@ -178,9 +184,9 @@ export class Puppet {
     const target = this.anchorsFrom(pose);
     for (const name of Object.keys(target) as Anchor[]) {
       this.anchors[name].x += (target[name].x - this.anchors[name].x) * k;
-      this.anchors[name].y += (target[name].y - this.anchors[name].y) * k;
+      this.anchors[name].y += (target[name].y - this.anchors[name].y - this.jumpLift) * k;
     }
-    // A bent middle finger bows the head, a bent ring finger bends the body at the waist
+    // A bent little finger bows the head, a bent ring finger bends the body at the waist
     this.nod += (1 - pose.head - this.nod) * k * 0.7;
     this.bow += (1 - pose.waist - this.bow) * k * 0.7;
   }
@@ -340,5 +346,23 @@ export class Puppet {
     }
     this.facing = Math.PI * 2 * ease(p);
     this.flare = Math.sin(Math.PI * p);
+  }
+
+  // Folding the thumb from its natural straight rest hops the puppet once, like a little kathputli jump
+  startJump(now: number): boolean {
+    if (this.jumpStart >= 0) return false;
+    this.jumpStart = now;
+    return true;
+  }
+
+  updateJump(now: number): void {
+    if (this.jumpStart < 0) return;
+    const p = (now - this.jumpStart) / 1000 / JUMP_SECONDS;
+    if (p >= 1) {
+      this.jumpStart = -1;
+      this.jumpLift = 0;
+      return;
+    }
+    this.jumpLift = Math.sin(Math.PI * p) * JUMP_HEIGHT;
   }
 }

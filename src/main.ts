@@ -17,7 +17,7 @@ const OWNER_MIN_SIZE = 0.6;
 const OPEN_WINDOW_MS = 4000;
 const CIRCLE_SECONDS = 3.2;
 const CIRCLE_CENTRE_X = 800;   // midpoint between the two puppets' homes
-const CIRCLE_RADIUS = 260;     // half the gap between the two puppets' homes
+const CIRCLE_RADIUS = 220;     // half the gap between the two puppets' homes
 const CIRCLE_HEIGHT = 60;
 let circleStart = -Infinity;
 
@@ -58,10 +58,10 @@ function handToPose(rig: Rig, hand: HandPose): Pose {
   return {
     cx: clamp(800 + (hand.cx - 0.5) * 1600 * 1.35, rig.rangeX[0], rig.rangeX[1]),
     cy: clamp(home.y + (hand.cy - 0.6) * 900, home.y - MAX_JUMP, home.y + MAX_DROP),
-    // Thumb and little finger work the arms inverted: a finger held up lowers the arm, a folded finger raises it
-    armLeft: 1 - hand.armLeft,
-    armRight: 1 - hand.armRight,
-    head: hand.fingers.middle,
+    // Index and middle work the arms inverted: a finger held up lowers the arm, a folded finger raises it
+    armLeft: 1 - hand.fingers.index,
+    armRight: 1 - hand.fingers.middle,
+    head: hand.fingers.pinky,
     waist: hand.fingers.ring,
   };
 }
@@ -98,6 +98,7 @@ function updateRig(rig: Rig, now: number, t: number, dt: number): boolean {
   const pose = circling ? circlePose(rig, now) : live ? handToPose(rig, rig.hand!) : demoPose(rig, t);
 
   if (live) {
+    // Touching the thumb to the little finger spins the puppet
     const { pinch } = rig.hand!;
     if (pinch < 0.32 && puppet.armed) {
       spin(rig, now);
@@ -106,6 +107,16 @@ function updateRig(rig: Rig, now: number, t: number, dt: number): boolean {
       puppet.armed = true;
     }
     rig.nextTwirl = t + 5;
+
+    // Folding the thumb down from its natural straight rest (like counting 5 to 4) makes the puppet hop.
+    // Guarded by pinch > 0.55 so reaching for a pinch-spin doesn't also trigger a jump.
+    const thumb = rig.hand!.fingers.thumb;
+    if (thumb < 0.35 && pinch > 0.55 && puppet.jumpArmed) {
+      puppet.startJump(now);
+      puppet.jumpArmed = false;
+    } else if (thumb > 0.8) {
+      puppet.jumpArmed = true;
+    }
   } else if (t > rig.nextTwirl) {
     spin(rig, now);
     rig.nextTwirl = t + 7;
@@ -114,14 +125,15 @@ function updateRig(rig: Rig, now: number, t: number, dt: number): boolean {
   // Reduced sensitivity: changed from 14 to 8 for live tracking
   puppet.follow(pose, 1 - Math.exp(-dt * (circling ? 25 : live ? 8 : 10)));
   puppet.updateTwirl(now);
+  puppet.updateJump(now);
   return live;
 }
 
 async function main(): Promise<void> {
   const stageRoot = document.getElementById('stage') as HTMLElement;
 
-  const man = new Puppet(MAN, 540);
-  const lady = new Puppet(LADY, 1060);
+  const man = new Puppet(MAN, 580);
+  const lady = new Puppet(LADY, 1020);
   const renderer = new PuppetRenderer();
   await Promise.all([renderer.add(man, 'man'), renderer.add(lady, 'lady')]);
   await createStage(stageRoot, renderer.canvas);
@@ -137,8 +149,8 @@ async function main(): Promise<void> {
     puppet, rangeX, phase, dir, nextTwirl, hand: null, handTime: -Infinity,
   });
   const rigs: Record<Side, Rig> = {
-    left: makeRig(man, [400, 700], 1.3, -1, 8),
-    right: makeRig(lady, [900, 1200], 0, 1, 4.5),
+    left: makeRig(man, [460, 710], 1.3, -1, 8),
+    right: makeRig(lady, [890, 1140], 0, 1, 4.5),
   };
 
   const timer = document.createElement('div');
@@ -187,7 +199,7 @@ async function main(): Promise<void> {
           rigs[side].handTime = now;
         }
       }
-    })
+    }, () => session !== null)
     .catch((err: unknown) => console.error('Hand tracking unavailable:', err));
 
   // Times of each open hand after a closed one; three in the window start the circle

@@ -73,26 +73,26 @@ function eye(ctx: Ctx, x: number, y: number, side: number, hw: number, brow: num
 
 // Unpainted eye under a thick, gently arched brow. The brow stays level, because one dropping to the nose looks angry.
 function manEye(ctx: Ctx, x: number, y: number, side: number): void {
-  const hw = 30;
+  const hw = 28;
   ctx.lineCap = 'round';
   ctx.strokeStyle = KOHL;
 
   ctx.beginPath();
   ctx.moveTo(x - hw, y + 2);
-  ctx.quadraticCurveTo(x, y - 25, x + hw, y + 2);
-  ctx.quadraticCurveTo(x, y + 18, x - hw, y + 2);
+  ctx.quadraticCurveTo(x, y - 20, x + hw, y + 2);
+  ctx.quadraticCurveTo(x, y + 14, x - hw, y + 2);
   ctx.fillStyle = '#fffaf0';
   ctx.fill();
-  disc(ctx, x, y - 1, 10, 10, '#2b1a12');
-  disc(ctx, x, y - 1, 5.5, 5.5, KOHL);
+  disc(ctx, x, y - 1, 9, 9, '#2b1a12');
+  disc(ctx, x, y - 1, 5, 5, KOHL);
   disc(ctx, x - 2, y - 4, 2.2, 2.2, '#ffffff');
   ctx.lineWidth = 4;
   ctx.stroke();
 
   ctx.beginPath();
-  ctx.moveTo(x - side * (hw - 2), y - 25);
-  ctx.quadraticCurveTo(x + side * 4, y - 38, x + side * (hw + 6), y - 24);
-  ctx.lineWidth = 11;
+  ctx.moveTo(x - side * (hw - 2), y - 20);
+  ctx.quadraticCurveTo(x + side * 4, y - 32, x + side * (hw + 8), y - 19);
+  ctx.lineWidth = 14;
   ctx.stroke();
 }
 
@@ -134,6 +134,19 @@ export function paintManFace(): FaceArea {
   // Shadow along the jaw
   for (const side of [-1, 1]) disc(ctx, side * 72, 345, 26, 42, 'rgba(96, 58, 34, 0.22)');
 
+  // A short beard along the jaw, joining the sideburns
+  ctx.fillStyle = '#1c120e';
+  ctx.beginPath();
+  ctx.moveTo(-130, 296);
+  ctx.lineTo(-92, 296);
+  ctx.bezierCurveTo(-92, 338, -56, 364, 0, 367);
+  ctx.bezierCurveTo(56, 364, 92, 338, 92, 296);
+  ctx.lineTo(130, 296);
+  ctx.lineTo(130, 410);
+  ctx.lineTo(-130, 410);
+  ctx.closePath();
+  ctx.fill();
+
   ctx.beginPath();
   ctx.moveTo(0, 208);
   ctx.lineTo(0, 232);
@@ -142,15 +155,15 @@ export function paintManFace(): FaceArea {
   ctx.lineCap = 'round';
   ctx.stroke();
   nose(ctx, 265, 318);
-  lips(ctx, 348, 20, '#a8402f');
+  lips(ctx, 349, 17, '#8f3f2c');
 
   for (const side of [-1, 1]) {
     ctx.beginPath();
     ctx.moveTo(0, 326);
     ctx.bezierCurveTo(side * 24, 318, side * 50, 348, side * 76, 322);
-    ctx.quadraticCurveTo(side * 92, 300, side * 70, 299);
+    ctx.quadraticCurveTo(side * 88, 302, side * 68, 298);
     ctx.strokeStyle = KOHL;
-    ctx.lineWidth = 19;
+    ctx.lineWidth = 22;
     ctx.lineCap = 'round';
     ctx.stroke();
     manEye(ctx, side * 50, 275, side);
@@ -297,6 +310,30 @@ export function paintManVest(ctx: Ctx, w: number, h: number): void {
       ctx.stroke();
     }
   }
+  ctx.restore();
+}
+
+// His upper arm: a plain navy sleeve to match the vest, with a gold hem at the elbow. Hides the art's sprigs and bangle.
+export function paintManSleeve(ctx: Ctx, size: number, top: number, length: number): void {
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.fillStyle = MAN_VEST;
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = GOLD;
+  ctx.fillRect(0, top + length * 0.86, size, length * 0.1);
+  ctx.restore();
+}
+
+// His forearm: bare skin with one heavy gold kada at the wrist
+export function paintManForearm(ctx: Ctx, size: number, top: number, length: number): void {
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.fillStyle = SKIN;
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = GOLD;
+  ctx.fillRect(0, top + length * 0.8, size, length * 0.13);
+  ctx.fillStyle = SKIN_EDGE;
+  ctx.fillRect(0, top + length * 0.86, size, length * 0.012);
   ctx.restore();
 }
 
