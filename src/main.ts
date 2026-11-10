@@ -6,7 +6,7 @@ import { Puppet, MAN, LADY, STEP_SECONDS, MAX_JUMP, type Pose } from './puppets'
 import { PuppetRenderer } from './puppet3d';
 import { HandTracker, type HandPose, type Side } from './hands';
 import { FingerGuide, DanceCoach } from './banners';
-import { unlockAudio } from './audio';
+import { startMusicOnFirstGesture, unlockAudio } from './audio';
 
 const HAND_TIMEOUT_MS = 450;
 const MAX_DROP = 40;
@@ -184,6 +184,10 @@ async function main(): Promise<void> {
 
   const footer = createFooter(stageRoot, endSession);
   const startScreen = createStartScreen(stageRoot, startSession);
+
+  // Music should be playing already by the time someone reaches Play, not start only once they tap it.
+  // Browsers still require a real gesture first, so this catches the first tap anywhere on the page.
+  startMusicOnFirstGesture();
 
   new HandTracker()
     .start(leftColumn, (hands) => {

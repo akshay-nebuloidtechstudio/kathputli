@@ -5,8 +5,8 @@ import { CONFIG } from './config';
 import { NO_GPU } from './gpu';
 import { FLOOR_Y, type Puppet } from './puppets';
 import {
-  paintLadyFace, paintManFace, paintManForearm, paintManSleeve, paintManVest, paintPants, paintSkirt, paintWaistband, paintTurban,
-  paintFeather, paintVeil, FACE_COLORS, MAN_VEST, type FaceArea,
+  paintLadyFace, paintManFace, paintManForearm, paintManSleeve, paintManVest, paintKurtaCloth, paintDhoti, paintSkirt, paintWaistband, paintCap,
+  paintVeil, FACE_COLORS, MAN_VEST, type FaceArea,
 } from './puppetArt';
 
 const BASE = '/katputli body/';
@@ -162,8 +162,9 @@ function wrapOutline(o: Outline, opts: {
   to?: number;
   rounded?: boolean;
   waistFill?: number;
+  narrow?: (y: number) => number;
 }): THREE.BufferGeometry {
-  const { originX, originY, scaleX, scaleY, depth, from = -Math.PI, to = Math.PI, rounded = true, waistFill = 0 } = opts;
+  const { originX, originY, scaleX, scaleY, depth, from = -Math.PI, to = Math.PI, rounded = true, waistFill = 0, narrow } = opts;
   const first = o.rows[0].y;
   const last = o.rows[o.rows.length - 1].y;
   return surface(20, Math.min(o.rows.length - 1, 48), from, to, (phi, t) => {
@@ -181,18 +182,20 @@ function wrapOutline(o: Outline, opts: {
         shape *= k;
       }
     }
+    const y = -(r.y - originY) * scaleY;
+    const k = narrow ? narrow(y) : 1;
     return [
-      (r.cx + shape * Math.sin(phi) - originX) * scaleX,
-      -(r.y - originY) * scaleY,
-      shape * depth * Math.cos(phi) * scaleX,
+      (r.cx + shape * Math.sin(phi) - originX) * scaleX * k,
+      y,
+      shape * depth * Math.cos(phi) * scaleX * k,
       (r.cx + half * Math.sin(phi)) / o.width,
       1 - r.y / o.height,
     ];
   });
 }
 
-// girth thickens the limb without changing its length; overpaint repaints the upright art, given where the limb starts and how long it is
-interface BoneArt { file: string; scale: number; top: [number, number]; end: [number, number]; depth: number; girth?: number; overpaint?: (ctx: CanvasRenderingContext2D, size: number, top: number, length: number) => void; }
+// girth thickens the limb without changing its length; taper slims its far end by that share; overpaint repaints the upright art, given where the limb starts and how long it is
+interface BoneArt { file: string; scale: number; top: [number, number]; end: [number, number]; depth: number; girth?: number; taper?: number; overpaint?: (ctx: CanvasRenderingContext2D, size: number, top: number, length: number) => void; }
 
 interface Limb { geometry: THREE.BufferGeometry; texture: THREE.Texture; length: number; }
 
@@ -220,11 +223,17 @@ function limbFromArt(img: HTMLImageElement, art: BoneArt): Limb {
   const axisX = size / 2 + tx * cos - ty * sin;
   const topY = size / 2 + tx * sin + ty * cos;
 
+  const length = Math.hypot(dx, dy) * art.scale;
+  const { taper } = art;
   const outline = readOutline(canvas);
-  const geometry = wrapOutline(outline, { originX: axisX, originY: topY, scaleX: art.scale * (art.girth ?? 1), scaleY: art.scale, depth: art.depth });
+  // Narrowed while the surface is built, so its lighting follows the slimmer shape
+  const geometry = wrapOutline(outline, {
+    originX: axisX, originY: topY, scaleX: art.scale * (art.girth ?? 1), scaleY: art.scale, depth: art.depth,
+    ...(taper ? { narrow: (y: number) => 1 - taper * clamp(-y / length, 0, 1) ** 2 } : {}),
+  });
   const painted = padded(canvas, size, size);
   art.overpaint?.(painted.getContext('2d')!, size, topY, Math.hypot(dx, dy));
-  return { geometry, texture: toTexture(painted), length: Math.hypot(dx, dy) * art.scale };
+  return { geometry, texture: toTexture(painted), length };
 }
 
 function toTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
@@ -302,7 +311,10 @@ interface Look {
   skirt?: { panels: number; colorA: string; colorB: string; seam: string; hem: string; mirrors: boolean; bells: boolean };
   headTop: number;
   buildHead: (head: THREE.Group, neck: THREE.Group, veilBend: Bend) => void;
-  buildWaist: (body: THREE.Group, skirt: THREE.Group, torsoHalfAt: (y: number) => number, depth: number, images: Map<string, HTMLImageElement>, spec: Puppet['spec'], skirtBend: Bend) => void;
+  shoulderBall: number;
+  // A plain colour for the shoulder ball. Without one it wears the torso art, whose empty areas show as dark lines on a sphere.
+  shoulderColor?: string;
+  buildWaist: (body: THREE.Group, skirt: THREE.Group, torsoHalfAt: (y: number) => number, depth: number, images: Map<string, HTMLImageElement>, spec: Puppet['spec'], skirtBend: Bend) => ((below: number) => number) | void;
   extraFiles: string[];
 }
 
@@ -346,15 +358,15 @@ const MAN_HEAD_NECK = 428;
 const MAN_HEAD_SCALE = 0.45;
 const MAN_FACE: [number, number][] = [[186, 0], [192, 55], [208, 85], [240, 100], [280, 102], [318, 104], [345, 100], [366, 76], [382, 0]];
 
-function buildManHead(head: THREE.Group): void {
+function buildManHead(head: THREE.Group, neck: THREE.Group): void {
   const S = MAN_HEAD_SCALE;
   const N = MAN_HEAD_NECK;
   const y = (ref: number): number => (N - ref) * S;
   const DEPTH = 0.88;
 
   // Runs down into the chest so there is no gap, and the collar sits on its lower edge
-  head.add(neckMesh(N, 360, 440, 74, S));
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(78 * S, 7 * S, 10, 28), goldMaterial);
+  head.add(neckMesh(N, 360, 440, 62, S));
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(66 * S, 7 * S, 10, 28), goldMaterial);
   collar.rotation.x = Math.PI / 2;
   collar.position.y = y(436);
   head.add(collar);
@@ -366,52 +378,43 @@ function buildManHead(head: THREE.Group): void {
     head.add(ball(skinMaterial, side * 104 * S, y(296), 0, 12 * S, 28 * S, 18 * S));
   }
 
-  // The turban's lower edge rises over the forehead and drops behind the head
+  // A white bead necklace on the chest. It hangs from the neck group, so it stays put when he nods.
+  // The head group tilts up by FACE_UP and the neck group doesn't, so the tilt is built in to keep the beads in the same place.
+  const necklaceZ = 86 * S;
+  const upCos = Math.cos(FACE_UP);
+  const upSin = Math.sin(FACE_UP);
+  for (let i = 0; i <= 14; i++) {
+    const a = (i / 14 - 0.5) * 1.7;
+    const beadY = y(470) - Math.cos(a) * 18 * S;
+    neck.add(ball(pearlMaterial, Math.sin(a) * 60 * S, beadY * upCos + necklaceZ * upSin, necklaceZ * upCos - beadY * upSin, 6.5 * S));
+  }
+
+  // A fitted cap, snug to the head with only a slight rise over the forehead (not a tall turban)
   const brimAt = (phi: number): number => {
     const front = (Math.cos(phi) + 1) / 2;
-    return 300 - 128 * front * front;
+    return 250 - 50 * front * front;
   };
-  const turbanMap = toTexture(paintTurban());
-  turbanMap.wrapS = THREE.RepeatWrapping;
-  const dome = surface(48, 30, -Math.PI, Math.PI, (phi, t) => {
+  const capMap = toTexture(paintCap());
+  capMap.wrapS = THREE.RepeatWrapping;
+  const dome = surface(40, 20, -Math.PI, Math.PI, (phi, t) => {
     const bottom = brimAt(phi);
-    const refY = 70 + (bottom - 70) * t;
+    const refY = 90 + (bottom - 90) * t;
     const lift = Math.sin(Math.min(t * 2.2, 1) * Math.PI * 0.5);
-    const bulge = 136 * lift * (1 - 0.1 * t);
+    // The rim sits just outside the head all the way round, whatever height it reaches there
+    const rim = interpolate(MAN_FACE, bottom) + 4;
+    const bulge = lift * (88 + (rim - 88) * t * t);
     return [
       bulge * Math.sin(phi) * S,
       (N - refY) * S,
-      bulge * 0.94 * Math.cos(phi) * S,
+      bulge * DEPTH * Math.cos(phi) * S,
       (phi + Math.PI) / TAU,
       1 - t,
     ];
   });
-  head.add(new THREE.Mesh(dome, cloth(turbanMap, { side: THREE.DoubleSide })));
+  head.add(new THREE.Mesh(dome, cloth(capMap, { side: THREE.DoubleSide })));
 
-  // Brooch on the front of the turban
-  const pinY = y(143);
-  const pinZ = 128 * S;
-  const pin = new THREE.Mesh(new THREE.CylinderGeometry(22 * S, 24 * S, 8 * S, 24), goldMaterial);
-  pin.rotation.x = Math.PI / 2 - 0.2;
-  pin.position.set(0, pinY, pinZ);
-  head.add(pin);
-  head.add(ball(new THREE.MeshStandardMaterial({ color: FACE_COLORS.sindoor, roughness: 0.25 }), 0, pinY, pinZ + 6 * S, 12 * S));
-  for (let i = 0; i < 12; i++) {
-    const a = (i * TAU) / 12;
-    head.add(ball(pearlMaterial, Math.cos(a) * 28 * S, pinY + Math.sin(a) * 28 * S, pinZ + 2 * S, 6.5 * S));
-  }
-
-  // Feather: two crossed cards, so it still has width when he turns side-on
-  const featherMaterial = new THREE.MeshStandardMaterial({
-    map: toTexture(paintFeather()), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9,
-  });
-  const card = new THREE.PlaneGeometry(240 * S, 190 * S);
-  for (const turn of [0, Math.PI / 2]) {
-    const feather = new THREE.Mesh(card, featherMaterial);
-    feather.position.set(0, y(30), 26 * S);
-    feather.rotation.y = turn;
-    head.add(feather);
-  }
+  // Small gold emblem on the front of the cap
+  head.add(ball(goldMaterial, 0, y(170), 72 * S, 10 * S, 10 * S, 4 * S));
 }
 
 const LADY_HEAD_NECK = 352;
@@ -478,11 +481,11 @@ function waistRing(half: number, depth: number, topY: number, bottomY: number, m
   return new THREE.Mesh(geometry, cloth(map));
 }
 
-const PANTS_CUFF = 18;
-const PANTS_PUFF = 34;
-const PANTS_HIP = 18;
-const PANTS_HIP_X = 34;
-const PANTS_SPREAD = 46;
+const PANTS_CUFF = 16;
+const PANTS_PUFF = 24;
+const PANTS_HIP = 10;
+const PANTS_HIP_X = 28;
+const PANTS_SPREAD = 38;
 const PANTS_FOOT_ROOM = 16;
 const SHOE_SPLAY = 0.55;
 const shoeMaterial = new THREE.MeshStandardMaterial({ color: '#6e1420', roughness: 0.55 });
@@ -504,22 +507,53 @@ function makeShoe(): THREE.Group {
 // Narrow at the hip, ballooning above the knee, gathered at the ankle
 const pantsRadius = (t: number): number => PANTS_CUFF + PANTS_PUFF * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.7) + PANTS_HIP * (1 - t) ** 4;
 
+// Enough for the kurta to stay outside the pant legs all the way down, including the folds in the cloth
+const KURTA_FLARE = 21;
+
 const MAN_LOOK: Look = {
-  torso: { file: 'men upperbody.png', scale: 0.76, scaleY: 0.4455, ax: 0.493, ay: 0.994, y: 5, depth: 0.68, waistFill: 0.4, overpaint: paintManVest, back: [[MAN_VEST, 1]] },
+  torso: { file: 'men upperbody.png', scale: 0.66, scaleY: 0.4455, ax: 0.493, ay: 0.994, y: 5, depth: 0.68, waistFill: 0.2, overpaint: paintManVest, back: [[MAN_VEST, 1]] },
   bones: [
-    { file: 'men biceps.png', scale: 0.29, top: [0.57, 0.09], end: [0.34, 0.93], depth: 0.95, girth: 1.75, overpaint: paintManSleeve },
-    { file: 'men forearm.png', scale: 0.38, top: [0.5, 0.09], end: [0.5, 0.92], depth: 0.95, girth: 1.65, overpaint: paintManForearm },
-    { file: 'men hand.png', scale: 0.35, top: [0.5, 0.1], end: [0.45, 0.95], depth: 0.4, girth: 1.25 },
+    { file: 'men biceps.png', scale: 0.29, top: [0.57, 0.09], end: [0.34, 0.93], depth: 0.95, girth: 1.3, taper: 0.15, overpaint: paintManSleeve },
+    { file: 'men forearm.png', scale: 0.38, top: [0.5, 0.09], end: [0.5, 0.92], depth: 0.95, overpaint: paintManForearm },
+    { file: 'men hand.png', scale: 0.35, top: [0.5, 0.1], end: [0.45, 0.95], depth: 0.4, girth: 1.15 },
   ],
   headTop: (MAN_HEAD_NECK - 70) * MAN_HEAD_SCALE,
+  shoulderBall: 13,
+  shoulderColor: MAN_VEST,
   buildHead: buildManHead,
-  // The red sash goes all the way round, so it never disappears as he turns
-  buildWaist: (body, _skirt, torsoHalfAt, depth, _images, spec) => {
-    // Measured at the sash's top edge, so the wider torso can't poke out past it
+  // No belt/sash ring: a visible band there made the kurta read as two separate pieces instead of one long garment
+  buildWaist: (_body, skirt, torsoHalfAt, depth, _images, spec, skirtBend) => {
+    // Measured where the torso ends, so the kurta hem below picks up at the same width, with no gap or step
     const half = Math.max(torsoHalfAt(20) + 1, spec.waistHalf + 6);
-    const ringDepth = Math.min(depth + 0.2, 0.95);
-    body.add(waistRing(half, ringDepth, 20, -14, toTexture(paintWaistband(false))));
 
+    // The kurta runs long over the dhoti, down to about mid-thigh — same cloth texture as the torso, so it's one garment
+    const kurtaMap = toTexture(paintKurtaCloth());
+    kurtaMap.wrapS = THREE.RepeatWrapping;
+    const kurtaMaterial = bendMaterial(cloth(kurtaMap, { side: THREE.DoubleSide }), skirtBend, skirtWeight(spec.hemY));
+    const kurtaLength = spec.hemY * 0.42;
+    // At the waist (t=0) the kurta must be at least as wide as the two pant legs starting right under it,
+    // or a sliver of white dhoti shows through right at the seam
+    const kurtaBase = Math.max(half + 4, PANTS_HIP_X + pantsRadius(0) + 6);
+    // The kurta is rounder and wider than the flat torso, so its top slopes in and ends inside the torso.
+    // Left open, the camera looks down into that gap and sees the white dhoti as a thin line across the waist.
+    const kurtaAt = (below: number): number => kurtaBase + (KURTA_FLARE * Math.max(below, 0)) / kurtaLength;
+    const JOIN = 0.15;
+    const JOIN_Y = 16;
+    const joinHalf = torsoHalfAt(JOIN_Y) - 2;
+    const kurtaGeometry = surface(40, 14, -Math.PI, Math.PI, (phi, t) => {
+      if (t < JOIN) {
+        const u = Math.max(t / JOIN, 0);
+        const rx = joinHalf + (kurtaBase - joinHalf) * u;
+        const rz = joinHalf * depth + (kurtaBase - joinHalf * depth) * u;
+        return [rx * Math.sin(phi), JOIN_Y * (1 - u), rz * Math.cos(phi), (phi + Math.PI) / TAU, 1];
+      }
+      const u = (t - JOIN) / (1 - JOIN);
+      const r = kurtaAt(kurtaLength * u);
+      return [r * Math.sin(phi), -kurtaLength * u, r * Math.cos(phi), (phi + Math.PI) / TAU, 1 - u];
+    });
+    skirt.add(new THREE.Mesh(kurtaGeometry, kurtaMaterial));
+    // So a hand brought in low stays in front of the kurta
+    return (below) => (below > kurtaLength ? 0 : kurtaAt(below));
   },
   extraFiles: [],
 };
@@ -533,9 +567,10 @@ const LADY_LOOK: Look = {
   ],
   skirt: { panels: 14, colorA: '#f6a51c', colorB: '#c9142e', seam: '#7c0f1c', hem: '#14713f', mirrors: true, bells: true },
   headTop: (LADY_HEAD_NECK - 6) * LADY_HEAD_SCALE,
+  shoulderBall: 14,
   buildHead: buildLadyHead,
   buildWaist: (body, _skirt, _torsoHalfAt, _depth, _images, spec) => {
-    body.add(waistRing(spec.waistHalf + 2, 0.8, 8, -14, toTexture(paintWaistband(true))));
+    body.add(waistRing(spec.waistHalf + 2, 0.8, 8, -14, toTexture(paintWaistband())));
   },
   extraFiles: [],
 };
@@ -550,6 +585,7 @@ class PuppetView {
   private head = new THREE.Group();
   private skirt = new THREE.Group();
   private neck = new THREE.Group();
+  private overPants: ((below: number) => number) | null = null;
   private skirtBend = makeBend();
   private veilBend = makeBend();
   private arms: { pieces: THREE.Mesh[]; joint: THREE.Mesh; lengths: number[]; shoulder: 'ls' | 'rs'; elbow: 'le' | 're'; wrist: 'lh' | 'rh'; mirror: number }[] = [];
@@ -594,7 +630,7 @@ class PuppetView {
 
     const torsoHalfAt = this.buildTorso(images.get(look.torso.file)!);
     this.torsoHalf = torsoHalfAt;
-    look.buildWaist(this.body, this.skirt, torsoHalfAt, look.torso.depth, images, spec, this.skirtBend);
+    this.overPants = look.buildWaist(this.body, this.skirt, torsoHalfAt, look.torso.depth, images, spec, this.skirtBend) || null;
     this.buildSkirt();
     look.buildHead(this.head, this.neck, this.veilBend);
 
@@ -605,8 +641,11 @@ class PuppetView {
         this.root.add(mesh);
         return mesh;
       });
-      // A ball at the shoulder joint, so there is no gap between the arm and the chest; it wears the torso pattern
-      const joint = ball(cloth(this.torsoMap, { roughness: 0.7 }), 0, 0, 0, 14 * (look.bones[0].girth ?? 1));
+      // A ball at the shoulder joint, so there is no gap between the arm and the chest
+      const jointMaterial = look.shoulderColor
+        ? new THREE.MeshStandardMaterial({ color: look.shoulderColor, roughness: 0.7, metalness: 0 })
+        : cloth(this.torsoMap, { roughness: 0.7 });
+      const joint = ball(jointMaterial, 0, 0, 0, look.shoulderBall);
       this.root.add(joint);
       this.arms.push({ pieces, joint, lengths: limbs.map((l) => l.length), shoulder, elbow, wrist, mirror });
     }
@@ -634,7 +673,7 @@ class PuppetView {
     this.torsoMap = toTexture(front);
     this.body.add(new THREE.Mesh(half(-Math.PI / 2, Math.PI / 2), cloth(this.torsoMap)));
 
-    // From behind: the same outline in plain cloth
+    // From behind: the same outline, then the same overpaint (e.g. the kurta's print) so front and back read as one cloth
     const back = padded(img, w, h);
     const g = back.getContext('2d')!;
     g.globalCompositeOperation = 'source-atop';
@@ -644,6 +683,7 @@ class PuppetView {
       g.fillRect(0, from * h, w, (to - from) * h);
       from = to;
     }
+    art.overpaint?.(g, w, h);
     this.body.add(new THREE.Mesh(half(Math.PI / 2, Math.PI * 1.5), cloth(toTexture(back))));
 
     return (y: number): number => {
@@ -660,7 +700,8 @@ class PuppetView {
   private buildPants(): void {
     const { hemY } = this.puppet.spec;
     const length = hemY - PANTS_FOOT_ROOM;
-    const material = bendMaterial(cloth(toTexture(paintPants()), { side: THREE.DoubleSide }), this.skirtBend, skirtWeight(hemY));
+    // Only the man reaches buildPants (the lady's buildSkirt takes the skirt branch instead)
+    const material = bendMaterial(cloth(toTexture(paintDhoti()), { side: THREE.DoubleSide }), this.skirtBend, skirtWeight(hemY));
     for (const side of [-1, 1]) {
       const leg = surface(56, 32, -Math.PI, Math.PI, (phi, t) => {
         const r = pantsRadius(t) * (1 + 0.035 * Math.sin(Math.PI * t) * Math.cos(phi * 9));
@@ -743,7 +784,11 @@ class PuppetView {
     // An arm that swings across the chest comes forward, so it stays in front of the body instead of going through it
     const armZ = (x: number, y: number): number => {
       const t = clamp(-y / puppet.spec.hemY, 0, 1);
-      const lowerRadius = look.skirt ? skirtRadius(puppet.spec, t) * 1.03 * (1 + 0.3 * flare) : pantsRadius(t);
+      const over = this.overPants ? this.overPants(-y) : 0;
+      // The kurta only matters where the arm is in front of it, not hanging beside it
+      const lowerRadius = look.skirt
+        ? skirtRadius(puppet.spec, t) * 1.03 * (1 + 0.3 * flare)
+        : Math.max(pantsRadius(t), Math.sqrt(Math.max(over * over - x * x, 0)));
       const skirtZ = lowerRadius + ARM_CLEARANCE;
       const chest = clamp((y + 40) / 80, 0, 1);
       const across = clamp(1 - Math.abs(x) / Math.max(this.torsoHalf(y), 1), 0, 1);

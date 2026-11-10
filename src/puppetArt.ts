@@ -10,7 +10,7 @@ const LIPS = '#c8142c';
 const SINDOOR = '#c0182e';
 const HAIR = '#17100e';
 const PEARL = '#fff7e6';
-export const MAN_VEST = '#1d2f6b';
+export const MAN_VEST = '#b5182a';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -122,7 +122,7 @@ export function paintManFace(): FaceArea {
   ctx.fillStyle = SKIN;
   ctx.fillRect(-130, 150, 260, 260);
 
-  // Hair frames the temples; the turban covers the rest
+  // Hair frames the temples; the cap covers the rest
   ctx.fillStyle = '#1c120e';
   ctx.beginPath();
   ctx.rect(-130, 150, 260, 150);
@@ -289,136 +289,122 @@ export function paintSkirt(p: SkirtPaint): HTMLCanvasElement {
   return canvas;
 }
 
-// Paints over his torso art, inside its outline: a navy vest with a mustard yoke and a crossed sash. Hides the pearl necklace.
+// The kurta's rosette print, one routine for the torso, hem and sleeves. rx and ry are the rosette's size in canvas pixels, set per texture so it looks the same size on the body.
+function rosettePrint(ctx: Ctx, w: number, top: number, span: number, cols: number, rows: number, rx: number, ry: number): void {
+  ctx.fillStyle = '#f29aa0';
+  const dotW = rx * 0.44;
+  const dotH = ry * 0.44;
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const x = ((col + 0.5 + (row % 2) / 2) / cols) * w;
+      const y = top + span * ((row + 0.5) / rows);
+      for (let i = 0; i < 8; i++) {
+        const angle = (i * TAU) / 8;
+        ctx.fillRect(x + Math.cos(angle) * rx - dotW / 2, y + Math.sin(angle) * ry - dotH / 2, dotW, dotH);
+      }
+    }
+  }
+}
+
+// Paints over his torso art, inside its outline: a full red Rajasthani kurta with an all-over print, no sash. Hides the pearl necklace.
 export function paintManVest(ctx: Ctx, w: number, h: number): void {
   ctx.save();
   ctx.globalCompositeOperation = 'source-atop';
   ctx.fillStyle = MAN_VEST;
   ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = '#d9a21e';
-  ctx.fillRect(0, 0, w, h * 0.24);
-  ctx.fillStyle = GOLD;
-  ctx.fillRect(0, h * 0.24, w, h * 0.02);
-
-  for (const [from, color] of [[0.1, '#1d7a45'], [0.9, '#c4202c']] as const) {
-    for (const [width, stroke] of [[w * 0.15, GOLD], [w * 0.12, color]] as const) {
-      ctx.beginPath();
-      ctx.moveTo(from * w, h * 0.1);
-      ctx.lineTo((1 - from) * w, h);
-      ctx.lineWidth = width;
-      ctx.strokeStyle = stroke;
-      ctx.stroke();
-    }
-  }
+  rosettePrint(ctx, w, 0, h, 8, 10, w * 0.018, h * 0.016);
   ctx.restore();
 }
 
-// His upper arm: a plain navy sleeve to match the vest, with a gold hem at the elbow. Hides the art's sprigs and bangle.
+// The same cloth as the torso's, for the kurta below the waist. This texture wraps all the way round and the torso's only spans the front,
+// so it needs more columns and narrower rosettes to come out the same size.
+export function paintKurtaCloth(): HTMLCanvasElement {
+  const W = 1024;
+  const H = 1024;
+  const [canvas, ctx] = makeCanvas(W, H);
+  ctx.fillStyle = MAN_VEST;
+  ctx.fillRect(0, 0, W, H);
+  rosettePrint(ctx, W, 0, H, 20, 11, W * 0.0068, H * 0.0144);
+  return canvas;
+}
+
+// His upper arm: a red sleeve matching the kurta's print. It carries on past the elbow, so the gold hem is on the forearm. Hides the art's sprigs and bangle.
 export function paintManSleeve(ctx: Ctx, size: number, top: number, length: number): void {
   ctx.save();
   ctx.globalCompositeOperation = 'source-atop';
   ctx.fillStyle = MAN_VEST;
   ctx.fillRect(0, 0, size, size);
-  ctx.fillStyle = GOLD;
-  ctx.fillRect(0, top + length * 0.86, size, length * 0.1);
+  rosettePrint(ctx, size, top, length, 3, 6, size * 0.03, length * 0.025);
   ctx.restore();
 }
 
-// His forearm: bare skin with one heavy gold kada at the wrist
+// How far down the forearm the sleeve reaches, as a share of its length
+const FOREARM_SLEEVE = 0.42;
+
+// His forearm: the sleeve carries on below the elbow and ends in a gold hem, then bare skin with one heavy gold kada at the wrist
 export function paintManForearm(ctx: Ctx, size: number, top: number, length: number): void {
   ctx.save();
   ctx.globalCompositeOperation = 'source-atop';
   ctx.fillStyle = SKIN;
   ctx.fillRect(0, 0, size, size);
+  const sleeve = length * FOREARM_SLEEVE;
+  ctx.fillStyle = MAN_VEST;
+  ctx.fillRect(0, 0, size, top + sleeve);
+  rosettePrint(ctx, size, top, sleeve, 3, 3, size * 0.03, length * 0.82 * 0.025);
   ctx.fillStyle = GOLD;
+  ctx.fillRect(0, top + sleeve, size, length * 0.06);
   ctx.fillRect(0, top + length * 0.8, size, length * 0.13);
   ctx.fillStyle = SKIN_EDGE;
   ctx.fillRect(0, top + length * 0.86, size, length * 0.012);
   ctx.restore();
 }
 
-// Wraps once round one leg: red with block-printed rosettes, and a gold cuff at the ankle.
-export function paintPants(): HTMLCanvasElement {
+// His dhoti/pajama: loose white cotton with faint fold lines, and a gold cuff at the ankle.
+export function paintDhoti(): HTMLCanvasElement {
   const W = 1024;
   const H = 1024;
-  const COLS = 7;
-  const ROWS = 8;
-  const CUFF = 0.955;
+  const CUFF = 0.93;
   const [canvas, ctx] = makeCanvas(W, H);
-  ctx.fillStyle = '#c4202c';
+  ctx.fillStyle = '#f5efe0';
   ctx.fillRect(0, 0, W, H);
-
-  ctx.fillStyle = '#f29aa0';
-  for (let row = 0; row < ROWS; row++) {
-    for (let col = 0; col < COLS; col++) {
-      const x = ((col + 0.5 + (row % 2) / 2) / COLS) * W;
-      const y = ((row + 0.5) / ROWS) * CUFF * H;
-      for (let i = 0; i < 8; i++) {
-        const a = (i * TAU) / 8;
-        ctx.fillRect(x + Math.cos(a) * 30 - 4, y + Math.sin(a) * 46 - 6, 8, 12);
-      }
-    }
+  ctx.strokeStyle = 'rgba(180, 160, 130, 0.25)';
+  ctx.lineWidth = 3;
+  for (let x = 20; x < W; x += 48) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, CUFF * H);
+    ctx.stroke();
   }
-
   ctx.fillStyle = GOLD;
   ctx.fillRect(0, CUFF * H, W, H);
   return canvas;
 }
 
-// A band that wraps the waist: plain red for his sash, gold leaves on red for her waistband.
-export function paintWaistband(leaves: boolean): HTMLCanvasElement {
+// Her waistband: a band that wraps the waist, gold leaves on red.
+export function paintWaistband(): HTMLCanvasElement {
   const [canvas, ctx] = makeCanvas(1024, 128);
   ctx.fillStyle = '#c9182b';
   ctx.fillRect(0, 0, 1024, 128);
   ctx.fillStyle = GOLD;
   ctx.fillRect(0, 0, 1024, 14);
   ctx.fillRect(0, 114, 1024, 14);
-  if (leaves) {
-    for (let x = 20; x < 1024; x += 42) disc(ctx, x, 64, 11, 26, GOLD);
-  } else {
-    ctx.fillStyle = 'rgba(120, 10, 20, 0.55)';
-    for (let y = 40; y < 100; y += 26) ctx.fillRect(0, y, 1024, 5);
-  }
+  for (let x = 20; x < 1024; x += 42) disc(ctx, x, 64, 11, 26, GOLD);
   return canvas;
 }
 
-// Stripes run up to the front of the turban. The bottom of the texture is its gold brim.
-export function paintTurban(): HTMLCanvasElement {
+// A fitted red cap with a gold brim and a small gold emblem print across the front
+export function paintCap(): HTMLCanvasElement {
   const W = 1024;
   const H = 512;
   const BRIM = 0.84;
   const [canvas, ctx] = makeCanvas(W, H);
-  ctx.fillStyle = '#f08a1c';
+  ctx.fillStyle = '#a31321';
   ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = '#c8202a';
-  ctx.lineWidth = 34;
-  for (let y = -700; y < H; y += 76) {
-    for (const side of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(W / 2, y);
-      ctx.lineTo(W / 2 + side * W, y + 620);
-      ctx.stroke();
-    }
-  }
+  for (let x = 40; x < W; x += 90) disc(ctx, x, H * 0.4, 7, 7, GOLD);
   ctx.fillStyle = GOLD_DARK;
   ctx.fillRect(0, BRIM * H - 5, W, H);
   ctx.fillStyle = GOLD;
   ctx.fillRect(0, BRIM * H, W, H);
-  for (let x = 10; x < W; x += 24) disc(ctx, x, ((BRIM + 1) / 2) * H, 6, 10, PEARL);
-  return canvas;
-}
-
-export function paintFeather(): HTMLCanvasElement {
-  const [canvas, ctx] = makeCanvas(256, 256);
-  ctx.lineCap = 'round';
-  for (let i = -8; i <= 8; i++) {
-    ctx.beginPath();
-    ctx.moveTo(128, 250);
-    ctx.quadraticCurveTo(128 + i * 6, 130, 128 + i * 14, 20 + Math.abs(i) * 11);
-    ctx.strokeStyle = i % 2 ? '#fbf5e6' : '#ddd2bd';
-    ctx.lineWidth = 15;
-    ctx.stroke();
-  }
   return canvas;
 }
 

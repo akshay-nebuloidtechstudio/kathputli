@@ -60,12 +60,12 @@ export interface PuppetSpec {
 export const MAN: PuppetSpec = {
   crownY: -295,
   neckY: -127,
-  shoulder: [93, -117],
-  elbow: [111, -45],
-  wrist: [115, 45],
+  shoulder: [82, -117],
+  elbow: [98, -45],
+  wrist: [101, 45],
   hemY: 374,
   hemRadius: 158,
-  waistHalf: 40,
+  waistHalf: 34,
   bellPitch: 0.72,
 };
 
