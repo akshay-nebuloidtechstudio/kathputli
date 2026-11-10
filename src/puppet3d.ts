@@ -5,7 +5,7 @@ import { CONFIG } from './config';
 import { NO_GPU } from './gpu';
 import { FLOOR_Y, type Puppet } from './puppets';
 import {
-  paintLadyFace, paintManFace, paintManForearm, paintManSleeve, paintManVest, paintKurtaCloth, paintDhoti, paintSkirt, paintWaistband, paintCap,
+  paintLadyFace, paintManFace, paintManForearm, paintManHand, paintManSleeve, paintManVest, paintKurtaCloth, paintDhoti, paintSkirt, paintWaistband, paintPagri, paintManPlacket,
   paintVeil, FACE_COLORS, MAN_VEST, type FaceArea,
 } from './puppetArt';
 
@@ -14,7 +14,14 @@ const TAU = Math.PI * 2;
 const CAMERA_DISTANCE = 4200;
 const STRING_TOP_Y = 40;
 const NOD_ANGLE = 0.55;
-const BOW_ANGLE = 0.38;
+// The camera looks straight at the puppets, so a bow towards it only reads when it is deep (it was 0.38, which hardly showed)
+const BOW_ANGLE = 0.6;
+// How much further the head tips at the bottom of a bow (it follows a moment late, see bowLag in puppets.ts)
+const BOW_HEAD = 0.3;
+// A full bow also sinks the puppet by this share of its hem height, like a curtsy; the ghagra or dhoti squashes to fit
+const BOW_DIP = 0.05;
+// The groove's head tilt at its fullest, in radians
+const TILT_ANGLE = 0.22;
 const ARM_CLEARANCE = 30;
 // Depth of the arms at the chest, close to the body so the hands stay with the shoulders
 const ARM_CHEST_Z = 24;
@@ -302,7 +309,7 @@ function skirtRadius(spec: Puppet['spec'], t: number): number {
 
 /* ---------- What makes each puppet different ---------- */
 
-interface TorsoArt { file: string; scale: number; scaleY: number; ax: number; ay: number; y: number; depth: number; waistFill?: number; overpaint?: (ctx: CanvasRenderingContext2D, w: number, h: number) => void; back: [string, number][]; }
+interface TorsoArt { file: string; scale: number; scaleY: number; ax: number; ay: number; y: number; depth: number; waistFill?: number; overpaint?: (ctx: CanvasRenderingContext2D, w: number, h: number) => void; frontPaint?: (ctx: CanvasRenderingContext2D, w: number, h: number) => void; back: [string, number][]; }
 
 interface Look {
   torso: TorsoArt;
@@ -354,9 +361,22 @@ function neckMesh(neckY: number, fromY: number, toY: number, radius: number, sca
   return mesh;
 }
 
-const MAN_HEAD_NECK = 428;
-const MAN_HEAD_SCALE = 0.45;
-const MAN_FACE: [number, number][] = [[186, 0], [192, 55], [208, 85], [240, 100], [280, 102], [318, 104], [345, 100], [366, 76], [382, 0]];
+// Blueprint size: the face (turban edge to chin) is about 54 units, on a neck long enough to show above the collar.
+// The face art's units: crown 186, turban edge 200 at the front, chin 382, neck joint 449.5.
+// The neck joint was 460; 449.5 cuts the neck that shows (chin to collar top, 25 above the joint) from 53 to 42.5, 80%.
+const MAN_HEAD_NECK = 449.5;
+// Sized to match the lady's head: his face is about 41 half-wide, hers about 39 (the user found 0.295 far too small next to her)
+const MAN_HEAD_SCALE = 0.4;
+// Tapers a little to the chin, like the blueprint's face, instead of a square jaw
+const MAN_FACE: [number, number][] = [[186, 0], [192, 55], [208, 85], [240, 100], [280, 102], [318, 100], [345, 90], [366, 66], [382, 0]];
+// The safa (pagri), in the same units: its top, its widest half-width, and the share of its height (from the edge up) over which it widens.
+// Low and wide like the blueprint's (about 1.6 times the face's width, a bit less tall than the face), with a flattish top.
+const PAGRI_TOP = 40;
+const PAGRI_WIDEST = 155;
+const PAGRI_BULGE = 0.28;
+const PAGRI_ROUND = 3;
+// Front to back it is flatter than the head where it bulges, so it doesn't stick far out over the forehead
+const PAGRI_FLAT = 0.65;
 
 function buildManHead(head: THREE.Group, neck: THREE.Group): void {
   const S = MAN_HEAD_SCALE;
@@ -364,12 +384,16 @@ function buildManHead(head: THREE.Group, neck: THREE.Group): void {
   const y = (ref: number): number => (N - ref) * S;
   const DEPTH = 0.88;
 
-  // Runs down into the chest so there is no gap, and the collar sits on its lower edge
-  head.add(neckMesh(N, 360, 440, 62, S));
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(66 * S, 7 * S, 10, 28), goldMaterial);
-  collar.rotation.x = Math.PI / 2;
-  collar.position.y = y(436);
-  head.add(collar);
+  // About as thick as the lady's neck (18 against her 17). Runs down into the chest so there is no gap.
+  head.add(neckMesh(N, 360, N + 30, 46, S));
+  // A standing (mandarin) collar in the kurta's red, from 25 above the neck joint to 10 below it (ref units).
+  // It is in the neck group, so it stays on the shoulders when he nods.
+  const collar = new THREE.Mesh(
+    new THREE.CylinderGeometry(51 * S, 56 * S, 35 * S, 24, 1, true),
+    new THREE.MeshStandardMaterial({ color: MAN_VEST, roughness: 0.7, side: THREE.DoubleSide }),
+  );
+  collar.position.y = y(N - 7.5);
+  neck.add(collar);
 
   head.add(faceShell(paintManFace(), MAN_FACE, N, S, DEPTH));
   head.add(backShell(MAN_FACE, N, S, DEPTH, hairMaterial));
@@ -378,43 +402,28 @@ function buildManHead(head: THREE.Group, neck: THREE.Group): void {
     head.add(ball(skinMaterial, side * 104 * S, y(296), 0, 12 * S, 28 * S, 18 * S));
   }
 
-  // A white bead necklace on the chest. It hangs from the neck group, so it stays put when he nods.
-  // The head group tilts up by FACE_UP and the neck group doesn't, so the tilt is built in to keep the beads in the same place.
-  const necklaceZ = 86 * S;
-  const upCos = Math.cos(FACE_UP);
-  const upSin = Math.sin(FACE_UP);
-  for (let i = 0; i <= 14; i++) {
-    const a = (i / 14 - 0.5) * 1.7;
-    const beadY = y(470) - Math.cos(a) * 18 * S;
-    neck.add(ball(pearlMaterial, Math.sin(a) * 60 * S, beadY * upCos + necklaceZ * upSin, necklaceZ * upCos - beadY * upSin, 6.5 * S));
-  }
-
-  // A fitted cap, snug to the head with only a slight rise over the forehead (not a tall turban)
-  const brimAt = (phi: number): number => {
+  // A wrapped red bandhani safa, wider than the head, as in the blueprint. Its edge sits just above the tilak at the
+  // front and lower at the back, just outside the head all the way round; above that it bulges out and closes in a rounded top.
+  const edgeAt = (phi: number): number => {
     const front = (Math.cos(phi) + 1) / 2;
-    return 250 - 50 * front * front;
+    return 262 - 62 * front * front;
   };
-  const capMap = toTexture(paintCap());
-  capMap.wrapS = THREE.RepeatWrapping;
-  const dome = surface(40, 20, -Math.PI, Math.PI, (phi, t) => {
-    const bottom = brimAt(phi);
-    const refY = 90 + (bottom - 90) * t;
-    const lift = Math.sin(Math.min(t * 2.2, 1) * Math.PI * 0.5);
-    // The rim sits just outside the head all the way round, whatever height it reaches there
-    const rim = interpolate(MAN_FACE, bottom) + 4;
-    const bulge = lift * (88 + (rim - 88) * t * t);
-    return [
-      bulge * Math.sin(phi) * S,
-      (N - refY) * S,
-      bulge * DEPTH * Math.cos(phi) * S,
-      (phi + Math.PI) / TAU,
-      1 - t,
-    ];
+  const pagriMap = toTexture(paintPagri());
+  pagriMap.wrapS = THREE.RepeatWrapping;
+  const pagri = surface(48, 24, -Math.PI, Math.PI, (phi, s) => {
+    const edge = edgeAt(phi);
+    const edgeHalf = interpolate(MAN_FACE, edge) + 6;
+    const refY = edge + (PAGRI_TOP - edge) * s;
+    const grow = s < PAGRI_BULGE ? Math.sin((s / PAGRI_BULGE) * Math.PI * 0.5) : 1;
+    let r = edgeHalf + (PAGRI_WIDEST - edgeHalf) * grow;
+    if (s > PAGRI_BULGE) {
+      const q = (s - PAGRI_BULGE) / (1 - PAGRI_BULGE);
+      r = PAGRI_WIDEST * Math.pow(Math.max(1 - Math.pow(q, PAGRI_ROUND), 0), 1 / PAGRI_ROUND);
+    }
+    const depth = DEPTH + (PAGRI_FLAT - DEPTH) * grow;
+    return [r * Math.sin(phi) * S, (N - refY) * S, r * depth * Math.cos(phi) * S, (phi + Math.PI) / TAU, s];
   });
-  head.add(new THREE.Mesh(dome, cloth(capMap, { side: THREE.DoubleSide })));
-
-  // Small gold emblem on the front of the cap
-  head.add(ball(goldMaterial, 0, y(170), 72 * S, 10 * S, 10 * S, 4 * S));
+  head.add(new THREE.Mesh(pagri, cloth(pagriMap, { side: THREE.DoubleSide })));
 }
 
 const LADY_HEAD_NECK = 352;
@@ -481,11 +490,12 @@ function waistRing(half: number, depth: number, topY: number, bottomY: number, m
   return new THREE.Mesh(geometry, cloth(map));
 }
 
-const PANTS_CUFF = 16;
-const PANTS_PUFF = 24;
+// Blueprint dhoti: loose legs that hang nearly straight down (feet 40 out from the middle), widest just below the knee, gathered at the ankle
+const PANTS_CUFF = 15;
+const PANTS_PUFF = 25;
 const PANTS_HIP = 10;
-const PANTS_HIP_X = 28;
-const PANTS_SPREAD = 38;
+const PANTS_HIP_X = 30;
+const PANTS_SPREAD = 10;
 const PANTS_FOOT_ROOM = 16;
 const SHOE_SPLAY = 0.55;
 const shoeMaterial = new THREE.MeshStandardMaterial({ color: '#6e1420', roughness: 0.55 });
@@ -504,25 +514,46 @@ function makeShoe(): THREE.Group {
   return shoe;
 }
 
-// Narrow at the hip, ballooning above the knee, gathered at the ankle
-const pantsRadius = (t: number): number => PANTS_CUFF + PANTS_PUFF * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.7) + PANTS_HIP * (1 - t) ** 4;
+// Narrow at the hip, ballooning widest about 60% of the way down, gathered at the ankle
+const pantsRadius = (t: number): number => PANTS_CUFF + PANTS_PUFF * Math.pow(Math.sin(Math.PI * Math.pow(t, 1.35)), 0.7) + PANTS_HIP * (1 - t) ** 4;
 
-// Enough for the kurta to stay outside the pant legs all the way down, including the folds in the cloth
-const KURTA_FLARE = 21;
+// A nearly straight kurta, about 85 half-wide at the hem as in the blueprint. Also enough to stay outside the pant legs
+// all the way down, folds included (at the hem the leg's outer edge is about 74).
+const KURTA_FLARE = 24;
+// The bead necklace: how wide and how far down the chest its loop hangs, and the bead size
+// Wide enough at the top to clear the collar (22.4 half-wide at its bottom)
+const NECKLACE_HALF = 26;
+const NECKLACE_DROP = 72;
+const NECKLACE_BEADS = 27;
+const NECKLACE_BEAD = 3;
 
 const MAN_LOOK: Look = {
-  torso: { file: 'men upperbody.png', scale: 0.66, scaleY: 0.4455, ax: 0.493, ay: 0.994, y: 5, depth: 0.68, waistFill: 0.2, overpaint: paintManVest, back: [[MAN_VEST, 1]] },
+  // scaleY is 0.4455 x 1.098, so the chest reaches the higher neck (MAN.neckY -140)
+  torso: { file: 'men upperbody.png', scale: 0.66, scaleY: 0.489, ax: 0.493, ay: 0.994, y: 5, depth: 0.68, waistFill: 0.2, overpaint: paintManVest, frontPaint: paintManPlacket, back: [[MAN_VEST, 1]] },
+  // Scaled so their natural length matches the longer blueprint arms (about 104 and 107), with girth below 1 to keep them slim.
+  // The hand is smaller, about 50 long.
   bones: [
-    { file: 'men biceps.png', scale: 0.29, top: [0.57, 0.09], end: [0.34, 0.93], depth: 0.95, girth: 1.3, taper: 0.15, overpaint: paintManSleeve },
-    { file: 'men forearm.png', scale: 0.38, top: [0.5, 0.09], end: [0.5, 0.92], depth: 0.95, overpaint: paintManForearm },
-    { file: 'men hand.png', scale: 0.35, top: [0.5, 0.1], end: [0.45, 0.95], depth: 0.4, girth: 1.15 },
+    { file: 'men biceps.png', scale: 0.43, top: [0.57, 0.09], end: [0.34, 0.93], depth: 0.95, girth: 0.95, taper: 0.15, overpaint: paintManSleeve },
+    { file: 'men forearm.png', scale: 0.494, top: [0.5, 0.09], end: [0.5, 0.92], depth: 0.95, girth: 0.85, overpaint: paintManForearm },
+    { file: 'men hand.png', scale: 0.24, top: [0.5, 0.1], end: [0.45, 0.95], depth: 0.4, girth: 1.15, overpaint: paintManHand },
   ],
-  headTop: (MAN_HEAD_NECK - 70) * MAN_HEAD_SCALE,
-  shoulderBall: 13,
+  headTop: (MAN_HEAD_NECK - PAGRI_TOP) * MAN_HEAD_SCALE,
+  shoulderBall: 14.5,
   shoulderColor: MAN_VEST,
   buildHead: buildManHead,
   // No belt/sash ring: a visible band there made the kurta read as two separate pieces instead of one long garment
-  buildWaist: (_body, skirt, torsoHalfAt, depth, _images, spec, skirtBend) => {
+  buildWaist: (body, skirt, torsoHalfAt, depth, _images, spec, skirtBend) => {
+    // A long loop of white beads lying on the chest. On the body, so it bows with the torso; each bead sits on the torso's surface.
+    const necklaceTop = -spec.neckY - 6;
+    for (let i = 0; i < NECKLACE_BEADS; i++) {
+      const a = (i / (NECKLACE_BEADS - 1) - 0.5) * Math.PI;
+      const bx = NECKLACE_HALF * Math.sin(a);
+      const by = necklaceTop - NECKLACE_DROP * Math.cos(a);
+      const w = torsoHalfAt(by);
+      const bz = Math.max(depth * Math.sqrt(Math.max(w * w - bx * bx, 0)), 16) + NECKLACE_BEAD * 0.7;
+      body.add(ball(pearlMaterial, bx, by, bz, NECKLACE_BEAD));
+    }
+
     // Measured where the torso ends, so the kurta hem below picks up at the same width, with no gap or step
     const half = Math.max(torsoHalfAt(20) + 1, spec.waistHalf + 6);
 
@@ -588,7 +619,8 @@ class PuppetView {
   private overPants: ((below: number) => number) | null = null;
   private skirtBend = makeBend();
   private veilBend = makeBend();
-  private arms: { pieces: THREE.Mesh[]; joint: THREE.Mesh; lengths: number[]; shoulder: 'ls' | 'rs'; elbow: 'le' | 're'; wrist: 'lh' | 'rh'; mirror: number }[] = [];
+  // handX/Y/Z: where the wrist was drawn this frame (relative to the waist), so its string ties on there
+  private arms: { pieces: THREE.Mesh[]; joint: THREE.Mesh; lengths: number[]; shoulder: 'ls' | 'rs'; elbow: 'le' | 're'; wrist: 'lh' | 'rh'; mirror: number; handX: number; handY: number; handZ: number }[] = [];
   private strings: THREE.Mesh[] = [];
   private shadow: THREE.Mesh;
   private torsoHalf: (y: number) => number = () => 0;
@@ -598,6 +630,12 @@ class PuppetView {
   private attach = new THREE.Vector3();
   private stringTop = new THREE.Vector3();
   private stringLine = new THREE.Vector3();
+  // Shoulder, elbow and wrist of one arm (relative to the waist) and their depth, refilled per arm
+  private armXs = [0, 0, 0];
+  private armYs = [0, 0, 0];
+  private armZs = [0, 0, 0];
+  // Set once per frame in update() for armZ(), which used to be a closure rebuilt every frame
+  private flareNow = 0;
 
   constructor(scene: THREE.Scene, puppet: Puppet, look: Look) {
     this.puppet = puppet;
@@ -647,7 +685,7 @@ class PuppetView {
         : cloth(this.torsoMap, { roughness: 0.7 });
       const joint = ball(jointMaterial, 0, 0, 0, look.shoulderBall);
       this.root.add(joint);
-      this.arms.push({ pieces, joint, lengths: limbs.map((l) => l.length), shoulder, elbow, wrist, mirror });
+      this.arms.push({ pieces, joint, lengths: limbs.map((l) => l.length), shoulder, elbow, wrist, mirror, handX: 0, handY: 0, handZ: 0 });
     }
   }
 
@@ -670,6 +708,8 @@ class PuppetView {
 
     const front = padded(img, w, h);
     art.overpaint?.(front.getContext('2d')!, w, h);
+    // Only on the front, e.g. the kurta's button placket
+    art.frontPaint?.(front.getContext('2d')!, w, h);
     this.torsoMap = toTexture(front);
     this.body.add(new THREE.Mesh(half(-Math.PI / 2, Math.PI / 2), cloth(this.torsoMap)));
 
@@ -745,31 +785,55 @@ class PuppetView {
     }
   }
 
+  // Above the waist the arms sit against the chest; below it they hang in front of the ghagra.
+  // They blend across the waist so the arm doesn't jump in depth there.
+  // An arm that swings across the chest comes forward, so it stays in front of the body instead of going through it
+  private armZ(x: number, y: number): number {
+    const { puppet, look } = this;
+    const flare = this.flareNow;
+    const t = clamp(-y / puppet.spec.hemY, 0, 1);
+    const over = this.overPants ? this.overPants(-y) : 0;
+    // The kurta only matters where the arm is in front of it, not hanging beside it
+    const lowerRadius = look.skirt
+      ? skirtRadius(puppet.spec, t) * 1.03 * (1 + 0.3 * flare)
+      : Math.max(pantsRadius(t), Math.sqrt(Math.max(over * over - x * x, 0)));
+    const skirtZ = lowerRadius + ARM_CLEARANCE;
+    const chest = clamp((y + 40) / 80, 0, 1);
+    const across = clamp(1 - Math.abs(x) / Math.max(this.torsoHalf(y), 1), 0, 1);
+    // The bow is added in update(), which carries the whole arm with the shoulder
+    return skirtZ + (ARM_CHEST_Z + ARM_CROSS_Z * across - skirtZ) * chest;
+  }
+
+  // Runs every frame for each puppet: no closures, tuples or arrays are made here (see .claude/skills/game-perf)
   update(): void {
     const { puppet, look } = this;
     const J = puppet.joints;
     const { waist, neck, crown } = J;
-    const local = (p: { x: number; y: number }): [number, number] => [p.x - waist.x, waist.y - p.y];
+    const bow = puppet.bow * BOW_ANGLE;
+    // Bowing also sinks the puppet a little, like a curtsy
+    const waistY = waist.y + Math.max(puppet.bow, 0) * BOW_DIP * puppet.spec.hemY;
 
-    this.root.position.set(waist.x, -waist.y, 0);
+    this.root.position.set(waist.x, -waistY, 0);
     this.root.rotation.y = puppet.facing + puppet.yaw;
 
     const lean = Math.atan2(neck.x - waist.x, waist.y - neck.y);
-    const bow = puppet.bow * BOW_ANGLE;
     this.body.rotation.set(bow, 0, -lean);
 
     // Shoulders and head travel with the body as it bows forward
-    const forward = (y: number): number => Math.sin(bow) * y;
-    const [nx, ny] = local(neck);
-    this.head.position.set(nx, ny * Math.cos(bow), forward(ny));
-    const headLean = Math.atan2(crown.x - neck.x, neck.y - crown.y);
-    this.head.rotation.set(bow + puppet.nod * NOD_ANGLE - FACE_UP, 0, -headLean);
+    const nx = neck.x - waist.x;
+    const ny = waist.y - neck.y;
+    this.head.position.set(nx, ny * Math.cos(bow), Math.sin(bow) * ny);
+    // The head rolls with the groove's tilt, and follows the bow a moment late: it tucks in at the bottom and comes up last
+    const headLean = Math.atan2(crown.x - neck.x, neck.y - crown.y) + puppet.tilt * TILT_ANGLE;
+    const headBow = puppet.nod * NOD_ANGLE + puppet.bowLag * BOW_HEAD;
+    this.head.rotation.set(bow + headBow - FACE_UP, 0, -headLean);
     this.neck.position.copy(this.head.position);
     this.neck.rotation.set(bow, 0, -lean);
     this.veilBend.z.value = lean - headLean;
-    this.veilBend.x.value = puppet.nod * NOD_ANGLE;
+    this.veilBend.x.value = headBow;
 
-    const floorRoom = clamp((FLOOR_Y - waist.y) / puppet.spec.hemY, 0.5, 1);
+    // The ghagra or dhoti squashes to keep its hem on the floor
+    const floorRoom = clamp((FLOOR_Y - waistY) / puppet.spec.hemY, 0.5, 1);
     // Only a skirt flares and swings while walking; pants keep their shape.
     const flare = look.skirt ? puppet.flare : 0;
     this.skirt.scale.set(1 + 0.3 * flare, Math.min(floorRoom, 1 - 0.12 * flare), 1 + 0.3 * flare);
@@ -779,33 +843,41 @@ class PuppetView {
     this.skirtBend.z.value = -lean - sway;
     this.skirtBend.x.value = bow;
 
-    // Above the waist the arms sit against the chest; below it they hang in front of the ghagra.
-    // They blend across the waist so the arm doesn't jump in depth there.
-    // An arm that swings across the chest comes forward, so it stays in front of the body instead of going through it
-    const armZ = (x: number, y: number): number => {
-      const t = clamp(-y / puppet.spec.hemY, 0, 1);
-      const over = this.overPants ? this.overPants(-y) : 0;
-      // The kurta only matters where the arm is in front of it, not hanging beside it
-      const lowerRadius = look.skirt
-        ? skirtRadius(puppet.spec, t) * 1.03 * (1 + 0.3 * flare)
-        : Math.max(pantsRadius(t), Math.sqrt(Math.max(over * over - x * x, 0)));
-      const skirtZ = lowerRadius + ARM_CLEARANCE;
-      const chest = clamp((y + 40) / 80, 0, 1);
-      const across = clamp(1 - Math.abs(x) / Math.max(this.torsoHalf(y), 1), 0, 1);
-      return skirtZ + (ARM_CHEST_Z + ARM_CROSS_Z * across - skirtZ) * chest + forward(Math.max(y, 0));
-    };
+    this.flareNow = flare;
+    const xs = this.armXs;
+    const ys = this.armYs;
+    const zs = this.armZs;
+    const bowForward = Math.sin(bow);
+    const bowDrop = 1 - Math.cos(bow);
 
     for (const arm of this.arms) {
-      const points = [local(J[arm.shoulder]), local(J[arm.elbow]), local(J[arm.wrist])];
-      arm.pieces.forEach((piece, i) => {
-        const [x, y] = points[i];
-        const z = armZ(x, y);
+      const s = J[arm.shoulder];
+      const e = J[arm.elbow];
+      const w = J[arm.wrist];
+      xs[0] = s.x - waist.x; ys[0] = waist.y - s.y;
+      xs[1] = e.x - waist.x; ys[1] = waist.y - e.y;
+      xs[2] = w.x - waist.x; ys[2] = waist.y - w.y;
+      // The bow carries the shoulder forward and down, and the whole arm hangs from it, so the hands come forward too
+      // instead of trailing behind. A hand raised above the shoulder goes forward as far as the chest at its height.
+      const shoulderY = Math.max(ys[0], 0);
+      for (let i = 0; i < 3; i++) zs[i] = this.armZ(xs[i], ys[i]) + bowForward * Math.max(ys[i], shoulderY);
+      const sink = shoulderY * bowDrop;
+      for (let i = 0; i < 3; i++) ys[i] -= sink;
+      arm.handX = xs[2];
+      arm.handY = ys[2];
+      arm.handZ = zs[2];
+
+      const { pieces } = arm;
+      for (let i = 0; i < pieces.length; i++) {
+        const piece = pieces[i];
+        const x = xs[i];
+        const y = ys[i];
+        const z = zs[i];
         let stretch = 1;
         if (i < 2) {
-          const [nextX, nextY] = points[i + 1];
-          const dx = nextX - x;
-          const dy = nextY - y;
-          const dz = armZ(nextX, nextY) - z;
+          const dx = xs[i + 1] - x;
+          const dy = ys[i + 1] - y;
+          const dz = zs[i + 1] - z;
           const flat = Math.hypot(dx, dy) || 1e-6;
           stretch = Math.hypot(flat, dz) / arm.lengths[i];
           // Swing in the picture plane, then tip forward towards the next joint
@@ -814,13 +886,12 @@ class PuppetView {
           armTilt.setFromAxisAngle(armAxis, Math.atan2(dz, flat));
           piece.quaternion.multiplyQuaternions(armTilt, armTurn);
         } else {
-          piece.quaternion.copy(arm.pieces[1].quaternion);
+          piece.quaternion.copy(pieces[1].quaternion);
         }
         piece.position.set(x, y, z);
         piece.scale.set(arm.mirror, stretch, 1);
-      });
-      const [sx, sy] = points[0];
-      arm.joint.position.set(sx, sy, armZ(sx, sy));
+      }
+      arm.joint.position.set(xs[0], ys[0], zs[0]);
     }
 
     this.root.updateMatrixWorld(true);
@@ -832,8 +903,10 @@ class PuppetView {
         this.head.localToWorld(attach.set(0, look.headTop, 0));
       } else if (i === 1 || i === 2) {
         anchor = i === 1 ? 'left' : 'right';
-        const [lx, ly] = local(J[i === 1 ? 'lh' : 'rh']);
-        this.root.localToWorld(attach.set(lx, ly, armZ(lx, ly)));
+        // Ties on where update() drew the wrist (arms[0] is the left arm)
+        const arm = this.arms[i - 1];
+        if (!arm) continue;
+        this.root.localToWorld(attach.set(arm.handX, arm.handY, arm.handZ));
       } else {
         anchor = 'waist';
         this.body.localToWorld(attach.set(0, 30, -50));

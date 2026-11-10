@@ -22,13 +22,6 @@ export function createStartScreen(root: HTMLElement, onPlay: () => void): StartS
   const overlay = document.createElement('div');
   overlay.id = 'start-screen';
   overlay.innerHTML = `
-    <div class="ss-title">
-      <div class="ss-title-first" data-i18n="start.title.first"></div>
-      <div class="ss-title-main" data-i18n="start.title"></div>
-    </div>
-
-    <div class="ss-tagline" data-i18n="start.tagline"></div>
-
     <div class="ss-gestures">
       <div class="ss-gesture-row">
         <div class="ss-gesture">${HEAD_ICON}<span data-i18n="guide.pinky.does"></span></div>
@@ -57,8 +50,17 @@ export function createStartScreen(root: HTMLElement, onPlay: () => void): StartS
 
   overlay.querySelector('#ss-btn-wrap')!.addEventListener('click', onPlay);
 
+  // Once faded out it leaves the page: its shine animation stops, and the invisible Play button
+  // can't be pressed again (by keyboard focus, say) to restart the session
+  overlay.addEventListener('animationend', (e) => {
+    if (e.target === overlay && overlay.classList.contains('fade-out')) overlay.style.display = 'none';
+  });
+
   return {
-    show: () => overlay.classList.remove('fade-out'),
+    show: () => {
+      overlay.style.display = '';
+      overlay.classList.remove('fade-out');
+    },
     hide: () => overlay.classList.add('fade-out'),
   };
 }

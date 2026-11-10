@@ -1,16 +1,48 @@
 import './style.css';
 import { createStage } from './stage';
 import { createStartScreen } from './start';
+import { createHeader } from './header';
 import { createFooter } from './footer';
-import { Puppet, MAN, LADY, STEP_SECONDS, MAX_JUMP, type Pose } from './puppets';
+import { Puppet, MAN, LADY, STEP_SECONDS, type Pose } from './puppets';
 import { PuppetRenderer } from './puppet3d';
 import { HandTracker, type HandPose, type Side } from './hands';
 import { FingerGuide, DanceCoach } from './banners';
-import { startMusicOnFirstGesture, unlockAudio } from './audio';
+import { startMusicOnFirstGesture, unlockAudio, playTik } from './audio';
+import { setupExit } from './exit';
+import { setKey } from './i18n';
+import { createHowToPlay } from './howto';
+import { HAND_X, PINCH_OPEN, SLACK, MotionMeter, handMotion, handToPose, isSpinPinch, restPose } from './control';
+import { BEAT_HZ_CALM, BEAT_HZ_WILD, PHRASE_BEATS, finaleAt, grooveAt, type Groove } from './dance';
 
-const HAND_TIMEOUT_MS = 450;
-const MAX_DROP = 40;
-const SESSION_SECONDS = 60;
+// A lost hand holds its pose this long. After that, in a session, the puppet stands at home.
+const HAND_TIMEOUT_MS = 1000;
+const SESSION_SECONDS = 90;
+// The timer lights up for the last seconds of a session
+const ENDING_SECONDS = 10;
+// In a session, the raise-your-hands hint shows once the camera has seen no hand for this long
+const HINT_AFTER_MS = 1500;
+// Wooden tik with hand movement: finger movement needed for one tik, the least gap between tiks, and how fast the build-up fades
+const TIK_STEP = 0.15;
+const TIK_GAP_MS = 180;
+const TIK_DECAY = 4;
+// How quickly the strings follow: a tracked hand, the circle dance, a puppet standing by itself, the groove
+const FOLLOW_LIVE = 8;
+const FOLLOW_CIRCLE = 25;
+const FOLLOW_IDLE = 10;
+const FOLLOW_GROOVE = 14;
+// The groove (src/dance.ts). A hand in view always keeps this much of its bounce, step and head tilt, so the puppet
+// never stands frozen; wild random hand moves bring in the whole groove (MotionMeter in src/control.ts).
+const IDLE_GROOVE = 0.3;
+// With more of the groove than this, a pinch-spin or thumb-hop waits for the next beat
+const ON_BEAT_FROM = 0.5;
+// With more than this, the phrase's own twirl and hops come in too
+const FINALE_FROM = 0.6;
+// Hand readings further apart than this are a hand coming back, not a move
+const MOTION_GAP_MS = 200;
+// Dancing wildly, the puppet follows where the hand has been on average (this quickly, per second), not every jerk
+const CALM_FOLLOW = 2.5;
+// With nobody at the kiosk the two puppets drift this far out and back in, as mirror images, once every two phrases
+const WANDER = 90;
 // A hand this much smaller than the player's belongs to someone standing further back
 const OWNER_MIN_SIZE = 0.6;
 // Open and close the hand three times within this window to start the circle dance
@@ -20,8 +52,12 @@ const CIRCLE_CENTRE_X = 800;   // midpoint between the two puppets' homes
 const CIRCLE_RADIUS = 220;     // half the gap between the two puppets' homes
 const CIRCLE_HEIGHT = 60;
 let circleStart = -Infinity;
+// The groove's beat clock, shared so the two puppets dance in step. phraseFrom is the whole beat its phrase counts from.
+let beats = 0;
+let phraseFrom = 0;
 
 interface Session {
+  startedAt: number;
   endsAt: number;
   ownerSize: number | null;   // palm size of the player, known once both their hands are in view
 }
@@ -29,41 +65,55 @@ interface Session {
 interface Rig {
   puppet: Puppet;
   rangeX: [number, number];   // keeps each puppet on its own half of the stage
-  phase: number;
-  dir: -1 | 1;
+  handX: [number, number];    // the stretch of the camera picture that moves the puppet across rangeX
+  dir: -1 | 1;                // -1 for the man on the left, 1 for the lady on the right: the groove mirrors between them
   hand: HandPose | null;
   handTime: number;
-  nextTwirl: number;
+  meter: MotionMeter;         // how wildly the hand moves
+  full: number;               // how much of the whole groove the puppet dances, 0 to 1
+  calmX: number;              // where the hand has been putting the puppet, on average
+  wantTwirl: boolean;         // a pinch-spin or thumb-hop waiting for the next beat
+  wantJump: boolean;
+  prevFingers: HandPose['fingers'] | null; // last frame's finger readings, for the wooden tik
+  tikEnergy: number;          // finger movement since the last tik
+  lastTik: number;            // time of the last tik, in ms
+  groove: Groove;             // reused by dance() every frame
+  base: Pose;                 // reused by wander() every frame
+  scratch: Pose;              // reused by dance() and circlePose() every frame, read at once by follow()
 }
 
 const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v));
+const smooth01 = (v: number): number => v * v * (3 - 2 * v);
 
-// With nobody at the kiosk the puppets dance on their own
-function demoPose(rig: Rig, t: number): Pose {
+// With nobody at the kiosk the puppets dance the groove by themselves, drifting out and back in as mirror images
+function wander(rig: Rig): Pose {
   const { home } = rig.puppet;
-  const { phase, dir } = rig;
-  return {
-    cx: home.x + dir * Math.sin(t * 0.62 + phase) * 110,
-    // Sits a little low so the hem keeps touching the floor between hops
-    cy: home.y + 18 - Math.abs(Math.sin(t * 2.4 + phase)) * 30 + Math.sin(t * 0.37 + phase) * 8,
-    armLeft: Math.max(0, Math.sin(t * 1.9 + phase)) * 0.85,
-    armRight: Math.max(0, Math.sin(t * 1.9 + phase + Math.PI)) * 0.85,
-    head: 0.75 + 0.25 * Math.sin(t * 1.3 + phase),
-    waist: 0.85 + 0.15 * Math.sin(t * 0.9 + phase),
-  };
+  const p = rig.base;
+  p.cx = home.x + rig.dir * WANDER * Math.sin((Math.PI * beats) / PHRASE_BEATS);
+  p.cy = home.y + SLACK;
+  p.armLeft = 0;
+  p.armRight = 0;
+  p.head = 1;
+  p.waist = 1;
+  return p;
 }
 
-function handToPose(rig: Rig, hand: HandPose): Pose {
-  const { home } = rig.puppet;
-  return {
-    cx: clamp(800 + (hand.cx - 0.5) * 1600 * 1.35, rig.rangeX[0], rig.rangeX[1]),
-    cy: clamp(home.y + (hand.cy - 0.6) * 900, home.y - MAX_JUMP, home.y + MAX_DROP),
-    // Index and middle work the arms inverted: a finger held up lowers the arm, a folded finger raises it
-    armLeft: 1 - hand.fingers.index,
-    armRight: 1 - hand.fingers.middle,
-    head: hand.fingers.pinky,
-    waist: hand.fingers.ring,
-  };
+// Mixes the groove into the pose the hand asks for. `full` hands it the arms, bows and position (wild moves);
+// `body` only adds its bounce, step and head tilt (any hand in view)
+function dance(rig: Rig, base: Pose, full: number, body: number): Pose {
+  const g = grooveAt(beats - phraseFrom, rig.dir, rig.groove);
+  const { puppet } = rig;
+  const p = rig.scratch;
+  const stand = puppet.home.y + SLACK;
+  p.cx = clamp(base.cx + (rig.calmX - base.cx) * full + g.sway * body, rig.rangeX[0], rig.rangeX[1]);
+  // The groove bounces from the floor whatever the palm height; a hop does its own lifting
+  p.cy = base.cy + (stand - base.cy) * full - (puppet.jumping ? 0 : g.lift * body);
+  p.armLeft = base.armLeft + (g.armLeft - base.armLeft) * full;
+  p.armRight = base.armRight + (g.armRight - base.armRight) * full;
+  p.head = base.head + (g.head - base.head) * full;
+  p.waist = base.waist + (g.waist - base.waist) * full;
+  p.tilt = g.tilt * body;
+  return p;
 }
 
 // Average straightness of the four long fingers: near 0 for a closed fist, near 1 for an open hand
@@ -77,59 +127,106 @@ function circlePose(rig: Rig, now: number): Pose {
   const { home } = rig.puppet;
   const p = (now - circleStart) / (CIRCLE_SECONDS * 1000);
   const angle = Math.PI + p * Math.PI * 2 + (rig.dir < 0 ? 0 : Math.PI);
-  return {
-    cx: CIRCLE_CENTRE_X + CIRCLE_RADIUS * Math.cos(angle),
-    cy: home.y - CIRCLE_HEIGHT * Math.sin(angle),
-    armLeft: 0,
-    armRight: 0,
-    head: 1,
-    waist: 1,
-  };
+  const out = rig.scratch;
+  out.cx = CIRCLE_CENTRE_X + CIRCLE_RADIUS * Math.cos(angle);
+  out.cy = home.y - CIRCLE_HEIGHT * Math.sin(angle);
+  out.armLeft = 0;
+  out.armRight = 0;
+  out.head = 1;
+  out.waist = 1;
+  out.tilt = 0;
+  return out;
 }
 
-function spin(rig: Rig, now: number): void {
-  rig.puppet.startTwirl(now);
-}
-
-function updateRig(rig: Rig, now: number, t: number, dt: number): boolean {
+// `beat` is the whole beat that started this frame, or null
+function updateRig(rig: Rig, now: number, dt: number, inSession: boolean, beat: number | null): boolean {
   const { puppet } = rig;
-  const live = rig.hand !== null && now - rig.handTime < HAND_TIMEOUT_MS;
+  const hand = rig.hand !== null && now - rig.handTime < HAND_TIMEOUT_MS ? rig.hand : null;
   const circling = now - circleStart < CIRCLE_SECONDS * 1000;
-  const pose = circling ? circlePose(rig, now) : live ? handToPose(rig, rig.hand!) : demoPose(rig, t);
 
-  if (live) {
-    // Touching the thumb to the little finger spins the puppet
-    const { pinch } = rig.hand!;
-    if (pinch < 0.32 && puppet.armed) {
-      spin(rig, now);
+  // With nobody at the kiosk: the whole groove. In a session: as much as the hand moves wildly, and a little while
+  // any hand is in view. With the hand gone the groove dies down and the puppet stands at home; it never dances by itself.
+  const energy = rig.meter.update(dt);
+  const full = inSession ? smooth01(energy) : 1;
+  const body = inSession && hand ? Math.max(full, IDLE_GROOVE) : full;
+  rig.full = full;
+
+  const base = hand ? handToPose(hand, puppet.home, rig.rangeX, rig.handX)
+    : inSession ? restPose(puppet.home)
+    : wander(rig);
+  rig.calmX += (base.cx - rig.calmX) * (1 - Math.exp(-dt * CALM_FOLLOW));
+  const pose = circling ? circlePose(rig, now) : body > 0 ? dance(rig, base, full, body) : base;
+
+  if (hand) {
+    // Touching the thumb to the little finger, with the other fingers up, spins the puppet.
+    // Dancing the groove, the spin waits for the next beat.
+    if (isSpinPinch(hand) && puppet.armed) {
+      if (full > ON_BEAT_FROM) rig.wantTwirl = true;
+      else puppet.startTwirl(now);
       puppet.armed = false;
-    } else if (pinch > 0.55) {
+    } else if (hand.pinch > PINCH_OPEN) {
       puppet.armed = true;
     }
-    rig.nextTwirl = t + 5;
 
     // Folding the thumb down from its natural straight rest (like counting 5 to 4) makes the puppet hop.
-    // Guarded by pinch > 0.55 so reaching for a pinch-spin doesn't also trigger a jump.
-    const thumb = rig.hand!.fingers.thumb;
-    if (thumb < 0.35 && pinch > 0.55 && puppet.jumpArmed) {
-      puppet.startJump(now);
+    // Guarded by an open pinch so reaching for a pinch-spin doesn't also trigger a jump. In the groove it waits for the beat.
+    const { thumb } = hand.fingers;
+    if (thumb < 0.35 && hand.pinch > PINCH_OPEN && puppet.jumpArmed) {
+      if (full > ON_BEAT_FROM) rig.wantJump = true;
+      else puppet.startJump(now);
       puppet.jumpArmed = false;
     } else if (thumb > 0.8) {
       puppet.jumpArmed = true;
     }
-  } else if (t > rig.nextTwirl) {
-    spin(rig, now);
-    rig.nextTwirl = t + 7;
   }
 
-  // Reduced sensitivity: changed from 14 to 8 for live tracking
-  puppet.follow(pose, 1 - Math.exp(-dt * (circling ? 25 : live ? 8 : 10)));
+  // Wooden tik with the hand: every stretch of finger movement adds to a total, and a tik plays once enough has built up
+  // (at most one per TIK_GAP_MS). Starts from zero after a hand comes back, so a jump in the readings doesn't tik.
+  rig.tikEnergy *= Math.exp(-dt * TIK_DECAY);
+  if (hand) {
+    const f = hand.fingers;
+    const p = rig.prevFingers;
+    if (p) {
+      rig.tikEnergy += Math.abs(f.thumb - p.thumb) + Math.abs(f.index - p.index) + Math.abs(f.middle - p.middle)
+        + Math.abs(f.ring - p.ring) + Math.abs(f.pinky - p.pinky);
+      if (rig.tikEnergy > TIK_STEP && now - rig.lastTik > TIK_GAP_MS) {
+        playTik(clamp(rig.tikEnergy * 2, 0.3, 0.7));
+        rig.tikEnergy = 0;
+        rig.lastTik = now;
+      }
+    }
+    rig.prevFingers = f;
+  } else {
+    rig.prevFingers = null;
+  }
+
+  // On the beat: a waiting spin or hop, and the phrase's own twirl or hops once the puppet is really dancing
+  if (beat !== null) {
+    if (!circling) {
+      const move = full > FINALE_FROM ? finaleAt(beat - phraseFrom) : null;
+      if (rig.wantTwirl || move === 'twirl') puppet.startTwirl(now);
+      if (rig.wantJump || move === 'hop') puppet.startJump(now);
+    }
+    rig.wantTwirl = false;
+    rig.wantJump = false;
+  }
+
+  const calm = hand ? FOLLOW_LIVE : FOLLOW_IDLE;
+  const rate = circling ? FOLLOW_CIRCLE : calm + (FOLLOW_GROOVE - calm) * body;
+  puppet.follow(pose, 1 - Math.exp(-dt * rate), dt);
   puppet.updateTwirl(now);
   puppet.updateJump(now);
-  return live;
+  // A hop landing hits harder than the finger tiks
+  if (puppet.landed) {
+    puppet.landed = false;
+    playTik(1);
+  }
+  return hand !== null;
 }
 
 async function main(): Promise<void> {
+  // First, so staff can still exit if loading the puppets or stage fails
+  setupExit();
   const stageRoot = document.getElementById('stage') as HTMLElement;
 
   const man = new Puppet(MAN, 580);
@@ -137,6 +234,8 @@ async function main(): Promise<void> {
   const renderer = new PuppetRenderer();
   await Promise.all([renderer.add(man, 'man'), renderer.add(lady, 'lady')]);
   await createStage(stageRoot, renderer.canvas);
+  // Header's right-hand slot: sound and language on the start screen, the countdown in a session
+  const headerRight = createHeader(stageRoot);
 
   const guide = new FingerGuide(stageRoot);
   // Dance Along with the camera directly below it, however tall the panel grows
@@ -145,28 +244,68 @@ async function main(): Promise<void> {
   stageRoot.append(leftColumn);
   const coach = new DanceCoach(leftColumn);
 
-  const makeRig = (puppet: Puppet, rangeX: [number, number], phase: number, dir: -1 | 1, nextTwirl: number): Rig => ({
-    puppet, rangeX, phase, dir, nextTwirl, hand: null, handTime: -Infinity,
+  const makeRig = (puppet: Puppet, rangeX: [number, number], handX: [number, number], dir: -1 | 1): Rig => ({
+    puppet, rangeX, handX, dir, hand: null, handTime: -Infinity,
+    meter: new MotionMeter(), full: 0, calmX: puppet.home.x, wantTwirl: false, wantJump: false,
+    prevFingers: null, tikEnergy: 0, lastTik: -Infinity,
+    groove: { lift: 0, sway: 0, tilt: 0, armLeft: 0, armRight: 0, head: 1, waist: 1 },
+    base: { cx: puppet.home.x, cy: puppet.home.y, armLeft: 0, armRight: 0, head: 1, waist: 1, tilt: 0 },
+    scratch: { cx: 0, cy: 0, armLeft: 0, armRight: 0, head: 1, waist: 1, tilt: 0 },
   });
   const rigs: Record<Side, Rig> = {
-    left: makeRig(man, [460, 710], 1.3, -1, 8),
-    right: makeRig(lady, [890, 1140], 0, 1, 4.5),
+    left: makeRig(man, [460, 710], HAND_X.left, -1),
+    right: makeRig(lady, [890, 1140], HAND_X.right, 1),
+  };
+  // A new session (or the end of one) starts the groove from a still hand, at the top of its phrase
+  const resetGroove = (): void => {
+    phraseFrom = Math.floor(beats);
+    for (const rig of [rigs.left, rigs.right]) {
+      rig.meter.reset();
+      rig.wantTwirl = false;
+      rig.wantJump = false;
+    }
   };
 
   const timer = document.createElement('div');
   timer.className = 'session-timer';
   timer.hidden = true;
-  stageRoot.append(timer);
+  headerRight.append(timer);
+  // Written only when the number changes, not every frame
+  let timerShows = -1;
+  const showTimer = (secondsLeft: number): void => {
+    if (secondsLeft === timerShows) return;
+    timerShows = secondsLeft;
+    timer.textContent = String(secondsLeft);
+    timer.classList.toggle('is-ending', secondsLeft <= ENDING_SECONDS);
+  };
+
+  // Tells the player what to do while the camera sees no hands in a session
+  const hint = document.createElement('div');
+  hint.className = 'hand-hint';
+  hint.hidden = true;
+  const hintTitle = document.createElement('div');
+  hintTitle.className = 'hand-hint-title';
+  setKey(hintTitle, 'dance.attract');
+  const hintHow = document.createElement('div');
+  hintHow.className = 'hand-hint-how';
+  setKey(hintHow, 'dance.attract.how');
+  hint.append(hintTitle, hintHow);
+  stageRoot.append(hint);
+
+  // Glass cards explaining the gestures, sliding in at set times during a session (src/howto.ts)
+  const howTo = createHowToPlay(stageRoot);
 
   // Only hands count while a session runs; once one person shows both hands, nobody else can take over
   let session: Session | null = null;
 
   function startSession(): void {
     unlockAudio();
-    session = { endsAt: performance.now() + SESSION_SECONDS * 1000, ownerSize: null };
+    const now = performance.now();
+    session = { startedAt: now, endsAt: now + SESSION_SECONDS * 1000, ownerSize: null };
+    resetGroove();
     startScreen.hide();
     footer.setSession(true);
-    timer.textContent = String(SESSION_SECONDS);
+    showTimer(SESSION_SECONDS);
     timer.hidden = false;
   }
 
@@ -176,13 +315,15 @@ async function main(): Promise<void> {
       rig.hand = null;
       rig.handTime = -Infinity;
     }
+    resetGroove();
     coach.reset();
     startScreen.show();
     footer.setSession(false);
     timer.hidden = true;
+    hint.hidden = true;
   }
 
-  const footer = createFooter(stageRoot, endSession);
+  const footer = createFooter(stageRoot, headerRight, endSession);
   const startScreen = createStartScreen(stageRoot, startSession);
 
   // Music should be playing already by the time someone reaches Play, not start only once they tap it.
@@ -199,8 +340,11 @@ async function main(): Promise<void> {
       for (const side of ['left', 'right'] as Side[]) {
         const pose = hands[side];
         if (pose && pose.size >= minSize) {
-          rigs[side].hand = pose;
-          rigs[side].handTime = now;
+          const rig = rigs[side];
+          // How far the hand moved since its last reading feeds the groove
+          if (rig.hand && now - rig.handTime < MOTION_GAP_MS) rig.meter.add(handMotion(rig.hand, pose));
+          rig.hand = pose;
+          rig.handTime = now;
         }
       }
     }, () => session !== null)
@@ -208,28 +352,41 @@ async function main(): Promise<void> {
 
   // Times of each open hand after a closed one; three in the window start the circle
   const opens: number[] = [];
+  // Refilled every frame instead of building a new array (it used to be [..].filter().map() plus a spread)
+  const liveHands: HandPose[] = [];
   let wasClosed = false;
   let last = performance.now();
   let acc = 0;
-  let t = 0;
   const frame = (now: number): void => {
+    // Asked for first, so one failed frame can't stop the stage for good
+    requestAnimationFrame(frame);
     renderer.adapt(now - last);
     const dt = clamp((now - last) / 1000, 0, 0.05);
     last = now;
-    t += dt;
 
     if (session) {
       const left = Math.ceil((session.endsAt - now) / 1000);
       if (left <= 0) endSession();
-      else timer.textContent = String(left);
+      else showTimer(left);
     }
 
-    const liveLeft = updateRig(rigs.left, now, t, dt);
-    const liveRight = updateRig(rigs.right, now, t, dt);
-    const liveHands = [liveLeft ? rigs.left.hand : null, liveRight ? rigs.right.hand : null]
-      .filter((h): h is HandPose => h !== null);
+    const inSession = session !== null;
+    // The beat runs quicker the more wildly anyone dances. Until someone dances the whole groove, its phrase waits
+    // in the first figure (moved on 4 beats at a time, so the steps don't jump), so the dance starts from the top.
+    const wild = inSession ? Math.max(rigs.left.full, rigs.right.full) : 0;
+    const before = Math.floor(beats);
+    beats += (BEAT_HZ_CALM + (BEAT_HZ_WILD - BEAT_HZ_CALM) * wild) * dt;
+    const beat = Math.floor(beats);
+    if (inSession && wild < 0.02 && beat - phraseFrom >= 4) phraseFrom = beat - ((beat - phraseFrom) % 4);
+    const onBeat = beat !== before ? beat : null;
+    const liveLeft = updateRig(rigs.left, now, dt, inSession, onBeat);
+    const liveRight = updateRig(rigs.right, now, dt, inSession, onBeat);
+    liveHands.length = 0;
+    if (liveLeft && rigs.left.hand) liveHands.push(rigs.left.hand);
+    if (liveRight && rigs.right.hand) liveHands.push(rigs.right.hand);
 
-    const open = liveHands.length > 0 ? Math.max(...liveHands.map(handOpen)) : 0;
+    let open = 0;
+    for (const h of liveHands) open = Math.max(open, handOpen(h));
     if (open < 0.3) {
       wasClosed = true;
     } else if (open > 0.7 && wasClosed) {
@@ -242,12 +399,17 @@ async function main(): Promise<void> {
       opens.length = 0;
     }
 
-    guide.show(liveHands[0] ?? null);
-    const event = coach.update(liveHands, dt);
-    if (event === 'finale') {
-      spin(rigs.left, now);
-      spin(rigs.right, now);
+    if (session) {
+      // Counted from the last hand the camera saw, or from Play if it has seen none yet
+      const lastHand = Math.max(session.startedAt, rigs.left.handTime, rigs.right.handTime);
+      const lost = now - lastHand > HINT_AFTER_MS;
+      if (hint.hidden === lost) hint.hidden = !lost;
     }
+    howTo.update(session ? now - session.startedAt : null);
+
+    guide.show(liveHands[0] ?? null);
+    // The coach's steps are hidden, so its finale no longer spins the puppets: it came as a surprise
+    coach.update(liveHands, dt);
 
     acc += dt;
     while (acc >= STEP_SECONDS) {
@@ -257,7 +419,6 @@ async function main(): Promise<void> {
     }
 
     renderer.render();
-    requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 }

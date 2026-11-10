@@ -27,6 +27,41 @@ const SIDE_COLOR: Record<Side, string> = { left: '#e8771a', right: '#d6336c' };
 
 // Without a graphics card it reads fewer frames, to leave CPU for the stage
 const DETECT_MS = NO_GPU ? 66 : 40;
+// How long to wait before asking for the camera, or loading the hand model, again after a failure
+const CAMERA_RETRY_MS = 2000;
+const MODEL_RETRY_MS = 5000;
+
+const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
+// The camera can refuse the first ask when the kiosk has just started (still waking up, or held a moment
+// longer by the browser that used it last), so this keeps asking until there is a picture, and opens it
+// again if the picture stops. Only a refused permission stops it, since asking again can't change that.
+async function openCamera(video: HTMLVideoElement): Promise<void> {
+  for (let tries = 1; ; tries++) {
+    let stream: MediaStream | null = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false,
+      });
+      video.srcObject = stream;
+      await video.play();
+      stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+        console.warn('Camera stopped, opening it again');
+        void openCamera(video);
+      }, { once: true });
+      return;
+    } catch (err) {
+      stream?.getTracks().forEach((track) => track.stop());
+      if (err instanceof DOMException && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
+        console.error('Camera permission refused:', err);
+        return;
+      }
+      console.warn(`Camera not ready (try ${tries}), trying again:`, err);
+      await wait(CAMERA_RETRY_MS);
+    }
+  }
+}
 
 type Detector = (video: HTMLVideoElement, now: number) => Promise<NormalizedLandmark[][]>;
 
@@ -35,17 +70,30 @@ function startWorker(): Promise<Detector> {
   return new Promise((resolve, reject) => {
     const worker = new Worker('/hand-tracking/hand-worker.js');
     let waiting: { done: (hands: NormalizedLandmark[][]) => void; fail: (err: unknown) => void } | null = null;
+    // Set once the worker has died, even between frames. A terminated worker never answers, so every later
+    // frame fails straight away instead of waiting for ever, and the caller can switch to the main thread.
+    let dead: { err: unknown } | null = null;
     const fail = (err: unknown): void => {
+      if (dead) return;
+      dead = { err };
       worker.terminate();
       reject(err);
       waiting?.fail(err);
+      waiting = null;
     };
     worker.onerror = (e) => fail(e.message);
     worker.onmessage = ({ data }) => {
       if (data.type === 'failed') fail(data.message);
-      else if (data.type === 'hands') waiting?.done(data.landmarks);
-      else resolve(async (video, now) => {
+      else if (data.type === 'hands') {
+        const reply = waiting;
+        waiting = null;
+        reply?.done(data.landmarks);
+      } else resolve(async (video, now) => {
         const frame = await createImageBitmap(video);
+        if (dead) {
+          frame.close();
+          throw dead.err;
+        }
         return new Promise((done, failFrame) => {
           waiting = { done, fail: failFrame };
           worker.postMessage({ type: 'frame', frame, time: now }, [frame]);
@@ -123,12 +171,6 @@ function sidesOf(xs: number[], lastX: Record<Side, number>): Side[] {
 export class HandTracker {
   // Reports the two hands closest to the camera each frame, so people standing behind are ignored
   async start(parent: HTMLElement, onFrame: (hands: Partial<Record<Side, HandPose>>) => void, isActive: () => boolean): Promise<void> {
-    const toMainThread = (err: unknown): Promise<Detector> => {
-      console.warn('Hand tracking worker failed, using the main thread:', err);
-      return startMainThread();
-    };
-    let detect = await startWorker().catch(toMainThread);
-
     const box = document.createElement('figure');
     box.className = 'cam';
     const video = document.createElement('video');
@@ -136,13 +178,35 @@ export class HandTracker {
     video.muted = true;
     const overlay = document.createElement('canvas');
     box.append(video, overlay);
-
-    video.srcObject = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
-      audio: false,
-    });
-    await video.play();
     parent.append(box);
+
+    // The camera and the hand model start together and each keeps retrying, so neither waits on the other
+    // and a camera that is slow to wake, or a network that isn't up yet at boot, doesn't need a reload.
+    // (The camera used to be asked for only after the model had downloaded, and both gave up on one failure.)
+    void openCamera(video);
+    let detect: Detector | null = null;
+    let onMainThread = false;
+    const loadDetector = async (mainOnly: boolean): Promise<void> => {
+      for (;;) {
+        if (!mainOnly) {
+          try {
+            detect = await startWorker();
+            return;
+          } catch (err) {
+            console.warn('Hand tracking worker failed, using the main thread:', err);
+          }
+        }
+        try {
+          detect = await startMainThread();
+          onMainThread = true;
+          return;
+        } catch (err) {
+          console.error(`Hand tracking unavailable, trying again in ${MODEL_RETRY_MS / 1000} s:`, err);
+        }
+        await wait(MODEL_RETRY_MS);
+      }
+    };
+    void loadDetector(false);
 
     const octx = overlay.getContext('2d')!;
     overlay.width = 320;
@@ -156,8 +220,8 @@ export class HandTracker {
 
     const tick = (now: number): void => {
       requestAnimationFrame(tick);
-      // One frame at a time, at the capped rate
-      if (busy || now - lastDetect < DETECT_MS) return;
+      // One frame at a time, at the capped rate, once the model is loaded
+      if (!detect || busy || now - lastDetect < DETECT_MS) return;
       // Nothing reads the hands on the start screen: one pass warms the model up, then it rests until Play
       const showing = parent.closest('.show-cam') !== null;
       if (lastTime >= 0 && !showing && !isActive()) return;
@@ -166,7 +230,15 @@ export class HandTracker {
       lastDetect = now;
       busy = true;
       detect(video, now)
-        .then((landmarks) => read(landmarks, showing), async (err: unknown) => { detect = await toMainThread(err); })
+        .then((landmarks) => read(landmarks, showing), (err: unknown) => {
+          // The main thread takes over from a failed worker once. Errors after that are only logged
+          // (re-creating the landmarker on every error would leak it).
+          if (onMainThread) throw err;
+          console.warn('Hand tracking worker failed, using the main thread:', err);
+          detect = null;
+          onMainThread = true;
+          void loadDetector(true);
+        })
         .catch((err: unknown) => console.error('Hand tracking unavailable:', err))
         .finally(() => { busy = false; });
     };

@@ -17,6 +17,28 @@ const HEM_MAX_SWING = 50;
 const MAX_YAW = 0.6;
 const MIN_X = 4;
 const MAX_X = 1596;
+// Finger moves ride on damped springs, so they ease in and out instead of starting with a jerk.
+// The arms are nearly critically damped; head and waist bob a little past their mark, like a wooden puppet's.
+const ARM_HZ = 3.2;
+const ARM_DAMPING = 0.8;
+const BEND_HZ = 2.4;
+const BEND_DAMPING = 0.55;
+// A bow dips a little past its mark on the way down, but comes back up firmly, without rocking backwards
+const BOW_RISE_DAMPING = 0.8;
+// The head follows the bow a moment late (bowLag): it tucks in at the bottom and is the last to come up
+const BOW_LAG_HZ = 1.7;
+const BOW_LAG_DAMPING = 0.7;
+// The groove's head tilt, loose enough to wobble a little, like a wooden head
+const TILT_HZ = 2.2;
+const TILT_DAMPING = 0.45;
+// Springs advance in steps this small, so they behave the same at any frame rate
+const SPRING_STEP = 1 / 120;
+// Flourishes: the arms lift this far during a hop, and this far during a twirl
+const JUMP_ARMS = 0.7;
+const TWIRL_ARMS = 0.55;
+// Speed given to the head and waist springs on landing a hop, so they bob once
+const LAND_NOD = 2.5;
+const LAND_BOW = 2;
 
 export const STEP_SECONDS = 1 / 120;
 // The stage's front layer starts at y 1644. Up here the front of the hem and its bells stay clear of it.
@@ -34,6 +56,8 @@ export interface Pose {
   armRight: number;
   head: number;
   waist: number;
+  // Head tilt to the side, -1 to 1 (+ towards stage right). Only the groove (src/dance.ts) sets it.
+  tilt?: number;
 }
 
 type Joint = 'crown' | 'neck' | 'ls' | 'rs' | 'waist' | 'le' | 'lh' | 're' | 'rh';
@@ -43,6 +67,12 @@ interface Link { a: Joint; b: Joint; len: number; }
 interface Rope { joint: Joint; anchor: Anchor; len: number; }
 
 const TORSO: Joint[] = ['neck', 'ls', 'rs', 'waist'];
+// What the floor holds up. Built once, because step() runs 120 times a second and must not allocate.
+const ON_FLOOR: Joint[] = [...TORSO, 'crown'];
+const ANCHORS: readonly Anchor[] = ['head', 'left', 'right', 'waist'];
+const newAnchors = (): Record<Anchor, Point> => ({
+  head: { x: 0, y: 0 }, left: { x: 0, y: 0 }, right: { x: 0, y: 0 }, waist: { x: 0, y: 0 },
+});
 
 // All positions are canvas pixels relative to the waist, measured from the reference art.
 export interface PuppetSpec {
@@ -57,14 +87,17 @@ export interface PuppetSpec {
   bellPitch: number;
 }
 
+// Body proportions from the costume blueprint (1 blueprint px = 1.05 units): slim, with arms that hang to mid-thigh.
+// The head is sized like the lady's, not the blueprint's, so he is about 735 tall, turban to floor; she is about 614.
+// The crown is the top of his safa: neck 140 + (449.5 - 40) x 0.4 head scale.
 export const MAN: PuppetSpec = {
-  crownY: -295,
-  neckY: -127,
-  shoulder: [82, -117],
-  elbow: [98, -45],
-  wrist: [101, 45],
-  hemY: 374,
-  hemRadius: 158,
+  crownY: -304,
+  neckY: -140,
+  shoulder: [82, -129],
+  elbow: [95, -26],
+  wrist: [92, 81],
+  hemY: 431,
+  hemRadius: 110,
   waistHalf: 34,
   bellPitch: 0.72,
 };
@@ -87,6 +120,19 @@ const WEIGHT: Record<Joint, number> = {
 
 const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v));
 const dist = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
+
+interface Spring { x: number; v: number; }
+
+// Moves a damped spring on by dt towards target and returns where it is. A module function, not a closure, as follow() runs every frame.
+function springTo(s: Spring, target: number, hz: number, damping: number, dt: number): number {
+  const w = 2 * Math.PI * hz;
+  for (let left = dt; left > 1e-6; left -= SPRING_STEP) {
+    const h = Math.min(left, SPRING_STEP);
+    s.v += (w * w * (target - s.x) - 2 * damping * w * s.v) * h;
+    s.x += s.v * h;
+  }
+  return s.x;
+}
 const ease = (p: number): number => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
 
 export class Puppet {
@@ -97,6 +143,7 @@ export class Puppet {
   readonly anchors: Record<Anchor, Point>;
   armed = true;
   jumpArmed = true;
+  landed = false;   // set for one frame when a hop comes down, so main.ts can play the landing tik
 
   // Built once: step() and stayOnHeadString() run many times a second and must not allocate
   private allJoints: Particle[] = [];
@@ -108,6 +155,8 @@ export class Puppet {
   yaw = 0;
   nod = 0;
   bow = 0;
+  bowLag = 0;
+  tilt = 0;
 
   private links: Link[] = [];
   private ropes: Rope[] = [];
@@ -119,6 +168,16 @@ export class Puppet {
   private twirlStart = -1;
   private jumpStart = -1;
   private jumpLift = 0;
+  private jumpArms = 0;
+  // Reused by follow() every frame, so it doesn't build a new object each time
+  private target = newAnchors();
+  private sprung: Pose = { cx: 0, cy: 0, armLeft: 0, armRight: 0, head: 1, waist: 1 };
+  private armLeftSpring: Spring = { x: 0, v: 0 };
+  private armRightSpring: Spring = { x: 0, v: 0 };
+  private nodSpring: Spring = { x: 0, v: 0 };
+  private bowSpring: Spring = { x: 0, v: 0 };
+  private bowLagSpring: Spring = { x: 0, v: 0 };
+  private tiltSpring: Spring = { x: 0, v: 0 };
 
   constructor(spec: PuppetSpec, homeX: number) {
     this.spec = spec;
@@ -159,7 +218,7 @@ export class Puppet {
 
     const headRope = 0.2 * U;
     this.home = { x: homeX, y: rest.crown.y - headRope + 0.95 * PALM };
-    const relaxed = this.anchorsFrom({ cx: homeX, cy: this.home.y, armLeft: 0, armRight: 0, head: 1, waist: 1 });
+    const relaxed = this.anchorsFrom({ cx: homeX, cy: this.home.y, armLeft: 0, armRight: 0, head: 1, waist: 1 }, newAnchors());
     this.anchors = relaxed;
     this.ropes = [
       { joint: 'crown', anchor: 'head', len: headRope },
@@ -169,26 +228,49 @@ export class Puppet {
     ];
   }
 
-  private anchorsFrom(pose: Pose): Record<Anchor, Point> {
+  // Writes into `out` instead of returning a new object, because follow() calls it every frame
+  private anchorsFrom(pose: Pose, out: Record<Anchor, Point>): Record<Anchor, Point> {
     const armX = this.spec.wrist[0] + 40;
     const armY = pose.cy - 0.44 * PALM;
-    return {
-      head: { x: pose.cx, y: pose.cy - 0.95 * PALM },
-      left: { x: pose.cx - armX, y: armY - pose.armLeft * this.armLift },
-      right: { x: pose.cx + armX, y: armY - pose.armRight * this.armLift },
-      waist: { x: pose.cx, y: pose.cy - 0.86 * PALM },
-    };
+    out.head.x = pose.cx;
+    out.head.y = pose.cy - 0.95 * PALM;
+    // Pulling raised hands out to the side as well (tried, 24 units) yanked the man past his head-string limit at 20 fps
+    out.left.x = pose.cx - armX;
+    out.left.y = armY - pose.armLeft * this.armLift;
+    out.right.x = pose.cx + armX;
+    out.right.y = armY - pose.armRight * this.armLift;
+    out.waist.x = pose.cx;
+    out.waist.y = pose.cy - 0.86 * PALM;
+    return out;
   }
 
-  follow(pose: Pose, k: number): void {
-    const target = this.anchorsFrom(pose);
-    for (const name of Object.keys(target) as Anchor[]) {
+  // dt is the frame's length in seconds, for the springs
+  follow(pose: Pose, k: number, dt = 1 / 60): void {
+    // The arms ride on springs, and lift a little more during a hop or a twirl
+    const flourish = Math.max(this.jumpArms, this.flare * TWIRL_ARMS);
+    const s = this.sprung;
+    s.cx = pose.cx;
+    s.cy = pose.cy;
+    s.armLeft = clamp(springTo(this.armLeftSpring, Math.max(pose.armLeft, flourish), ARM_HZ, ARM_DAMPING, dt), 0, 1.05);
+    s.armRight = clamp(springTo(this.armRightSpring, Math.max(pose.armRight, flourish), ARM_HZ, ARM_DAMPING, dt), 0, 1.05);
+    const target = this.anchorsFrom(s, this.target);
+    for (const name of ANCHORS) {
       this.anchors[name].x += (target[name].x - this.anchors[name].x) * k;
       this.anchors[name].y += (target[name].y - this.anchors[name].y - this.jumpLift) * k;
     }
-    // A bent little finger bows the head, a bent ring finger bends the body at the waist
-    this.nod += (1 - pose.head - this.nod) * k * 0.7;
-    this.bow += (1 - pose.waist - this.bow) * k * 0.7;
+    // A bent little finger bows the head, a bent ring finger bends the body at the waist.
+    // Springy, so they bob a little past the mark before settling. The nod can bob a touch backwards too; the bow
+    // comes up firmly instead, and the head follows it a moment late (bowLag, drawn in puppet3d.ts).
+    this.nod = clamp(springTo(this.nodSpring, 1 - pose.head, BEND_HZ, BEND_DAMPING, dt), -0.15, 1.1);
+    const bowDamping = this.bowSpring.v < 0 ? BOW_RISE_DAMPING : BEND_DAMPING;
+    this.bow = clamp(springTo(this.bowSpring, 1 - pose.waist, BEND_HZ, bowDamping, dt), -0.15, 1.1);
+    this.bowLag = springTo(this.bowLagSpring, this.bow, BOW_LAG_HZ, BOW_LAG_DAMPING, dt);
+    this.tilt = clamp(springTo(this.tiltSpring, pose.tilt ?? 0, TILT_HZ, TILT_DAMPING, dt), -1.2, 1.2);
+  }
+
+  // True while a hop is in the air, so the groove doesn't bounce on top of it
+  get jumping(): boolean {
+    return this.jumpStart >= 0;
   }
 
   step(): void {
@@ -236,7 +318,7 @@ export class Puppet {
       // The ghagra rests on the floor and stops the body sinking, without bouncing it back up
       const sunk = J.waist.y - (FLOOR_Y - this.spec.hemY);
       if (sunk > 0) {
-        for (const name of [...TORSO, 'crown'] as Joint[]) {
+        for (const name of ON_FLOOR) {
           J[name].y -= sunk;
           J[name].py = J[name].y;
         }
@@ -265,8 +347,15 @@ export class Puppet {
   // A wooden torso: loose joints could flip inside out, because the neck and shoulders nearly line up.
   private holdTorso(): void {
     const J = this.joints;
-    const midX = TORSO.reduce((sum, j) => sum + J[j].x, 0) / TORSO.length;
-    const midY = TORSO.reduce((sum, j) => sum + J[j].y, 0) / TORSO.length;
+    // A plain loop, not reduce(): this runs inside step()'s iterations and must not make closures
+    let midX = 0;
+    let midY = 0;
+    for (const j of TORSO) {
+      midX += J[j].x;
+      midY += J[j].y;
+    }
+    midX /= TORSO.length;
+    midY /= TORSO.length;
     let dot = 0;
     let cross = 0;
     for (const r of this.torsoShape) {
@@ -361,8 +450,14 @@ export class Puppet {
     if (p >= 1) {
       this.jumpStart = -1;
       this.jumpLift = 0;
+      this.jumpArms = 0;
+      this.landed = true;
+      // Head and waist bob once on landing
+      this.nodSpring.v += LAND_NOD;
+      this.bowSpring.v += LAND_BOW;
       return;
     }
     this.jumpLift = Math.sin(Math.PI * p) * JUMP_HEIGHT;
+    this.jumpArms = Math.sin(Math.PI * p) * JUMP_ARMS;
   }
 }

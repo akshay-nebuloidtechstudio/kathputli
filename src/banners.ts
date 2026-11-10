@@ -175,7 +175,8 @@ export class DanceCoach {
     this.showAttract();
   }
 
-  update(hands: HandPose[], dt: number): DanceEvent {
+  // `hands` is a scratch array refilled every frame: read it here, never keep it
+  update(hands: readonly HandPose[], dt: number): DanceEvent {
     if (this.finale > 0) {
       this.finale -= dt;
       if (this.finale <= 0) {
