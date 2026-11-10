@@ -6,3 +6,4 @@ function detectNoGpu(): boolean {
 }
 
 export const NO_GPU = detectNoGpu();
+if (NO_GPU) console.info('running in low-graphics mode');

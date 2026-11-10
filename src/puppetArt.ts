@@ -71,28 +71,28 @@ function eye(ctx: Ctx, x: number, y: number, side: number, hw: number, brow: num
   ctx.stroke();
 }
 
-// Unpainted eye under a thick, gently arched brow. The brow stays level, because one dropping to the nose looks angry.
+// A calm, open eye under a gently arched brow. The brow stays level and fairly thin, because a heavy one dropping to the nose looks angry.
 function manEye(ctx: Ctx, x: number, y: number, side: number): void {
-  const hw = 28;
+  const hw = 27;
   ctx.lineCap = 'round';
   ctx.strokeStyle = KOHL;
 
   ctx.beginPath();
   ctx.moveTo(x - hw, y + 2);
-  ctx.quadraticCurveTo(x, y - 20, x + hw, y + 2);
-  ctx.quadraticCurveTo(x, y + 14, x - hw, y + 2);
+  ctx.quadraticCurveTo(x, y - 27, x + hw, y + 2);
+  ctx.quadraticCurveTo(x, y + 19, x - hw, y + 2);
   ctx.fillStyle = '#fffaf0';
   ctx.fill();
-  disc(ctx, x, y - 1, 9, 9, '#2b1a12');
-  disc(ctx, x, y - 1, 5, 5, KOHL);
-  disc(ctx, x - 2, y - 4, 2.2, 2.2, '#ffffff');
-  ctx.lineWidth = 4;
+  disc(ctx, x, y - 2, 10, 10, '#2b1a12');
+  disc(ctx, x, y - 2, 5.5, 5.5, KOHL);
+  disc(ctx, x - 3, y - 6, 2.6, 2.6, '#ffffff');
+  ctx.lineWidth = 3.5;
   ctx.stroke();
 
   ctx.beginPath();
-  ctx.moveTo(x - side * (hw - 2), y - 20);
-  ctx.quadraticCurveTo(x + side * 4, y - 32, x + side * (hw + 8), y - 19);
-  ctx.lineWidth = 14;
+  ctx.moveTo(x - side * (hw - 2), y - 26);
+  ctx.quadraticCurveTo(x + side * 4, y - 38, x + side * (hw + 6), y - 26);
+  ctx.lineWidth = 8;
   ctx.stroke();
 }
 
@@ -122,30 +122,18 @@ export function paintManFace(): FaceArea {
   ctx.fillStyle = SKIN;
   ctx.fillRect(-130, 150, 260, 260);
 
-  // Hair frames the temples; the cap covers the rest
+  // Only thin sideburns show beside the eyes; the safa covers the rest of the hair.
+  // Clean-shaven apart from the moustache, as in the blueprint (the beard made the face read as a dark mask).
   ctx.fillStyle = '#1c120e';
   ctx.beginPath();
-  ctx.rect(-130, 150, 260, 150);
-  ctx.moveTo(-88, 300);
-  ctx.bezierCurveTo(-88, 165, 88, 165, 88, 300);
+  ctx.rect(-130, 150, 260, 135);
+  ctx.moveTo(-96, 285);
+  ctx.bezierCurveTo(-96, 165, 96, 165, 96, 285);
   ctx.closePath();
   ctx.fill('evenodd');
 
-  // Shadow along the jaw
-  for (const side of [-1, 1]) disc(ctx, side * 72, 345, 26, 42, 'rgba(96, 58, 34, 0.22)');
-
-  // A short beard along the jaw, joining the sideburns
-  ctx.fillStyle = '#1c120e';
-  ctx.beginPath();
-  ctx.moveTo(-130, 296);
-  ctx.lineTo(-92, 296);
-  ctx.bezierCurveTo(-92, 338, -56, 364, 0, 367);
-  ctx.bezierCurveTo(56, 364, 92, 338, 92, 296);
-  ctx.lineTo(130, 296);
-  ctx.lineTo(130, 410);
-  ctx.lineTo(-130, 410);
-  ctx.closePath();
-  ctx.fill();
+  // Soft shadow along the jaw
+  for (const side of [-1, 1]) disc(ctx, side * 70, 345, 24, 38, 'rgba(96, 58, 34, 0.16)');
 
   ctx.beginPath();
   ctx.moveTo(0, 208);
@@ -159,11 +147,12 @@ export function paintManFace(): FaceArea {
 
   for (const side of [-1, 1]) {
     ctx.beginPath();
+    // A neat moustache curling up at the ends, thinner than before
     ctx.moveTo(0, 326);
-    ctx.bezierCurveTo(side * 24, 318, side * 50, 348, side * 76, 322);
-    ctx.quadraticCurveTo(side * 88, 302, side * 68, 298);
+    ctx.bezierCurveTo(side * 22, 319, side * 44, 342, side * 64, 324);
+    ctx.quadraticCurveTo(side * 74, 310, side * 60, 306);
     ctx.strokeStyle = KOHL;
-    ctx.lineWidth = 22;
+    ctx.lineWidth = 13;
     ctx.lineCap = 'round';
     ctx.stroke();
     manEye(ctx, side * 50, 275, side);
@@ -290,12 +279,32 @@ export function paintSkirt(p: SkirtPaint): HTMLCanvasElement {
 }
 
 // The kurta's rosette print, one routine for the torso, hem and sleeves. rx and ry are the rosette's size in canvas pixels, set per texture so it looks the same size on the body.
+// A pale diamond lattice runs between the rosettes, like the blueprint's bandhani/leheriya print. Columns -1 and cols are drawn too,
+// so a texture that wraps round (the hem) has no half-pattern at its seam.
 function rosettePrint(ctx: Ctx, w: number, top: number, span: number, cols: number, rows: number, rx: number, ry: number): void {
+  const cellW = w / cols;
+  const cellH = span / rows;
+  ctx.strokeStyle = 'rgba(242, 154, 160, 0.5)';
+  ctx.lineWidth = Math.max(rx * 0.22, 1);
+  ctx.beginPath();
+  for (let row = 0; row < rows; row++) {
+    for (let col = -1; col <= cols; col++) {
+      const x = (col + 0.5 + (row % 2) / 2) * cellW;
+      const y = top + (row + 0.5) * cellH;
+      ctx.moveTo(x, y - cellH);
+      ctx.lineTo(x + cellW / 2, y);
+      ctx.lineTo(x, y + cellH);
+      ctx.lineTo(x - cellW / 2, y);
+      ctx.closePath();
+    }
+  }
+  ctx.stroke();
+
   ctx.fillStyle = '#f29aa0';
   const dotW = rx * 0.44;
   const dotH = ry * 0.44;
   for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < cols; col++) {
+    for (let col = -1; col <= cols; col++) {
       const x = ((col + 0.5 + (row % 2) / 2) / cols) * w;
       const y = top + span * ((row + 0.5) / rows);
       for (let i = 0; i < 8; i++) {
@@ -316,6 +325,27 @@ export function paintManVest(ctx: Ctx, w: number, h: number): void {
   ctx.restore();
 }
 
+// The front of his kurta only: a short button placket down from the collar, as in the blueprint
+export function paintManPlacket(ctx: Ctx, w: number, h: number): void {
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-atop';
+  const x = w * 0.493;
+  const half = w * 0.022;
+  const length = h * 0.4;
+  ctx.fillStyle = MAN_VEST;
+  ctx.fillRect(x - half, 0, half * 2, length);
+  ctx.fillStyle = '#6b0c18';
+  ctx.fillRect(x - half - 1.5, 0, 3, length);
+  ctx.fillRect(x + half - 1.5, 0, 3, length);
+  ctx.fillRect(x - half - 1.5, length - 1.5, half * 2 + 3, 3);
+  for (let i = 0; i < 3; i++) {
+    const y = length * (0.25 + i * 0.25);
+    disc(ctx, x, y, w * 0.013, w * 0.011, GOLD_DARK);
+    disc(ctx, x, y, w * 0.009, w * 0.0075, GOLD);
+  }
+  ctx.restore();
+}
+
 // The same cloth as the torso's, for the kurta below the waist. This texture wraps all the way round and the torso's only spans the front,
 // so it needs more columns and narrower rosettes to come out the same size.
 export function paintKurtaCloth(): HTMLCanvasElement {
@@ -325,6 +355,10 @@ export function paintKurtaCloth(): HTMLCanvasElement {
   ctx.fillStyle = MAN_VEST;
   ctx.fillRect(0, 0, W, H);
   rosettePrint(ctx, W, 0, H, 20, 11, W * 0.0068, H * 0.0144);
+  // Side slits at the hem (the hem is the bottom of the canvas; the sides are a quarter and three quarters of the way round)
+  ctx.fillStyle = '#5e0a15';
+  for (const x of [W * 0.25, W * 0.75]) ctx.fillRect(x - 3, H * 0.8, 6, H * 0.2);
+  ctx.fillRect(0, H - 8, W, 8);
   return canvas;
 }
 
@@ -334,28 +368,71 @@ export function paintManSleeve(ctx: Ctx, size: number, top: number, length: numb
   ctx.globalCompositeOperation = 'source-atop';
   ctx.fillStyle = MAN_VEST;
   ctx.fillRect(0, 0, size, size);
-  rosettePrint(ctx, size, top, length, 3, 6, size * 0.03, length * 0.025);
+  rosettePrint(ctx, size, top, length, 6, 7, size * 0.03, length * 0.025);
   ctx.restore();
 }
 
-// How far down the forearm the sleeve reaches, as a share of its length
-const FOREARM_SLEEVE = 0.42;
+// Where the gathered cuff starts on the forearm, as a share of its length. It runs on over the wrist and onto the top of the hand.
+const FOREARM_CUFF = 0.84;
+// Where the hand art's gold bangles end, as a share of the hand's length from the wrist. That part becomes the end of his cuff.
+const HAND_CUFF = 0.27;
 
-// His forearm: the sleeve carries on below the elbow and ends in a gold hem, then bare skin with one heavy gold kada at the wrist
+// The gathered cuff, from y `from` to `to`: a darker red band in small pleats, with a seam along its `seamAt` edge
+function gatheredCuff(ctx: Ctx, size: number, from: number, to: number, seamAt: number, seam: number): void {
+  ctx.fillStyle = '#8f1222';
+  ctx.fillRect(0, from, size, to - from);
+  ctx.fillStyle = 'rgba(255, 190, 190, 0.25)';
+  for (let x = 0; x < size; x += size * 0.035) ctx.fillRect(x, from, size * 0.012, to - from);
+  ctx.fillStyle = '#5e0a15';
+  ctx.fillRect(0, seamAt - seam / 2, size, seam);
+}
+
+// His forearm: the long kurta sleeve runs down to a gathered cuff at the wrist, as in the blueprint.
+// The cuff carries on past the wrist (under the top of the hand), so no skin shows between sleeve and hand.
 export function paintManForearm(ctx: Ctx, size: number, top: number, length: number): void {
   ctx.save();
   ctx.globalCompositeOperation = 'source-atop';
-  ctx.fillStyle = SKIN;
-  ctx.fillRect(0, 0, size, size);
-  const sleeve = length * FOREARM_SLEEVE;
+  const cuffTop = top + length * FOREARM_CUFF;
   ctx.fillStyle = MAN_VEST;
-  ctx.fillRect(0, 0, size, top + sleeve);
-  rosettePrint(ctx, size, top, sleeve, 3, 3, size * 0.03, length * 0.82 * 0.025);
-  ctx.fillStyle = GOLD;
-  ctx.fillRect(0, top + sleeve, size, length * 0.06);
-  ctx.fillRect(0, top + length * 0.8, size, length * 0.13);
-  ctx.fillStyle = SKIN_EDGE;
-  ctx.fillRect(0, top + length * 0.86, size, length * 0.012);
+  ctx.fillRect(0, 0, size, cuffTop);
+  rosettePrint(ctx, size, top, cuffTop - top, 5, 6, size * 0.03, length * 0.025);
+  gatheredCuff(ctx, size, cuffTop, size, cuffTop, length * 0.03);
+  ctx.restore();
+}
+
+// His hand, in the same skin colour as his face. The art's own shading, dark outline and red nails stay; its more orange
+// skin is recoloured, keeping each pixel's brightness relative to the art's usual skin. The art's gold bangles are
+// wider than the wrist, so their place is painted as the end of his cuff.
+export function paintManHand(ctx: Ctx, size: number, top: number, length: number): void {
+  const cuffEnd = Math.min(Math.round(top + length * HAND_CUFF), size);
+  const image = ctx.getImageData(0, 0, size, size);
+  const d = image.data;
+  const skin = [parseInt(SKIN.slice(1, 3), 16), parseInt(SKIN.slice(3, 5), 16), parseInt(SKIN.slice(5, 7), 16)];
+  const brightness = (i: number): number => (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+  // Nails are red, the outline is dark; both are left as they are
+  const isSkin = (i: number): boolean => d[i + 3] > 0 && brightness(i) >= 0.3 && !(d[i + 1] < d[i] * 0.5 && d[i + 2] < d[i] * 0.5);
+
+  let sum = 0;
+  let count = 0;
+  for (let i = cuffEnd * size * 4; i < d.length; i += 4) {
+    if (d[i + 3] > 128 && isSkin(i)) {
+      sum += brightness(i);
+      count++;
+    }
+  }
+  const usual = count > 0 ? sum / count : 1;
+  for (let i = cuffEnd * size * 4; i < d.length; i += 4) {
+    if (!isSkin(i)) continue;
+    const shade = Math.max(0.75, Math.min(1.1, brightness(i) / usual));
+    d[i] = Math.min(255, skin[0] * shade);
+    d[i + 1] = Math.min(255, skin[1] * shade);
+    d[i + 2] = Math.min(255, skin[2] * shade);
+  }
+  ctx.putImageData(image, 0, 0);
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-atop';
+  gatheredCuff(ctx, size, 0, cuffEnd, cuffEnd, length * 0.025);
   ctx.restore();
 }
 
@@ -392,19 +469,41 @@ export function paintWaistband(): HTMLCanvasElement {
   return canvas;
 }
 
-// A fitted red cap with a gold brim and a small gold emblem print across the front
-export function paintCap(): HTMLCanvasElement {
+// His safa (pagri): red bandhani cloth wrapped round the head, as in the blueprint. Across the canvas is round the head
+// (the front in the middle), the bottom of the canvas is the edge over the forehead and the top is the crown.
+// The wrapped folds run on a slant, lowest at the front, so they cross there in a V.
+export function paintPagri(): HTMLCanvasElement {
   const W = 1024;
   const H = 512;
-  const BRIM = 0.84;
   const [canvas, ctx] = makeCanvas(W, H);
-  ctx.fillStyle = '#a31321';
+  ctx.fillStyle = '#c3192d';
   ctx.fillRect(0, 0, W, H);
-  for (let x = 40; x < W; x += 90) disc(ctx, x, H * 0.4, 7, 7, GOLD);
-  ctx.fillStyle = GOLD_DARK;
-  ctx.fillRect(0, BRIM * H - 5, W, H);
-  ctx.fillStyle = GOLD;
-  ctx.fillRect(0, BRIM * H, W, H);
+  ctx.fillStyle = 'rgba(255, 226, 170, 0.75)';
+  for (let row = 0; row < 16; row++) {
+    for (let col = 0; col < 64; col++) {
+      const x = (col + 0.5 + (row % 2) / 2) * (W / 64);
+      const y = (row + 0.5) * (H / 16);
+      ctx.fillRect(x - 2.5, y - 2.5, 5, 5);
+    }
+  }
+  // Steep, so the wraps read as diagonal from the front and not as flat rings
+  const rise = H * 1.6;
+  const gap = H / 5.5;
+  const fold = (y: number, color: string, width: number): void => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(0, y - rise);
+    ctx.lineTo(W / 2, y);
+    ctx.lineTo(W, y - rise);
+    ctx.stroke();
+  };
+  for (let y = 0; y <= H + rise + gap; y += gap) {
+    fold(y, 'rgba(70, 0, 10, 0.6)', 12);
+    fold(y - 12, 'rgba(255, 160, 160, 0.3)', 7);
+  }
+  ctx.fillStyle = 'rgba(60, 0, 8, 0.5)';
+  ctx.fillRect(0, H * 0.95, W, H * 0.05);
   return canvas;
 }
 

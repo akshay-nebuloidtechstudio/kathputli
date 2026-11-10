@@ -1,95 +1,373 @@
+/* =============================================================================
+   KATPUTLI — ALL PAGE STYLES
+   =============================================================================
+
+   HOW TO EDIT
+   - Sizes are in "cqw": 1cqw = 1% of the stage width. So 2cqw is always 2% of the
+     stage, on any screen, at any zoom. (On a 1920px-wide screen, 1px = 0.052cqw.)
+     Don't use px or vw inside the stage, or zoom/window shape will change the look.
+   - The sizes you're most likely to change are all in section 1, QUICK SETTINGS.
+     Change them there and every place that uses them follows.
+   - To find a part of the screen, search for its section number below, e.g. "3." .
+
+   CONTENTS
+     0.  Fonts
+     1.  Quick settings          (bar heights, logo sizes, title size, colours ...)
+     2.  Page and stage
+     3.  Header bar (top)        logos left, title middle, sound/language or timer right
+     4.  Language menu           drops down from the language button in the header
+     5.  Start screen            the hand-gesture row
+     6.  Start screen            the "Play the Show" button
+     7.  Footer bar (bottom)     Back button (the bar is hidden during play)
+     8.  Play screen             "Raise Your Hands" hint
+     9.  Hidden test panels      camera preview, finger guide, dance coach
+     10. Staff exit              hold the left edge 5 s, then PIN
+     11. Fixes that must stay LAST (language letter-spacing, reduced motion)
+   ============================================================================= */
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   0. FONTS
+   ───────────────────────────────────────────────────────────────────────────── */
+
 @import url('https://fonts.googleapis.com/css2?family=Yatra+One&family=Cinzel:wght@400;600&family=Playfair+Display:ital,wght@1,700&family=Noto+Sans+Devanagari:wght@400;700&family=Rajdhani:wght@500;700&display=swap');
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   1. QUICK SETTINGS — change these first
+   ───────────────────────────────────────────────────────────────────────────── */
+
+#stage {
+  /* Bars */
+  --header-h: 5.6cqw;              /* height of the top bar */
+  --footer-h: var(--header-h);     /* height of the bottom bar (same as the top bar) */
+  --bar-side-gap: 2cqw;            /* space from the screen edge to the logos / buttons in both bars */
+
+  /* Header */
+  --logo-h: 4.4cqw;                /* Government of Rajasthan logo height */
+  --logo-iitf-h: 3.5cqw;           /* IITF logo height */
+  --logo-gap: 2.4cqw;              /* space on each side of the gold line between the two logos */
+  --title-size: 2.5cqw;            /* "Folk Puppet Theater" */
+  --tagline-size: 0.75cqw;         /* "Make the puppet dance with your hands" */
+  --timer-size: 2.6cqw;            /* countdown number during play */
+
+  /* Start screen */
+  --gesture-icon-size: 2.92cqw;    /* the hand icons */
+  --gesture-label-size: 1.04cqw;   /* the words under the icons (Head, Waist ...) */
+  --gesture-gap: 5cqw;             /* space between the icons */
+  --gesture-lift: 1cqw;            /* gap between the icon row and the bottom bar */
+  --play-text-size: 1.5cqw;        /* "Play the Show" text */
+
+  /* Colours */
+  --gold: #ca9c41;                 /* main gold: title, button text, outlines' text */
+  --light-gold: #ffd58a;           /* outlines of the buttons */
+  --amber: #d68010;
+  --dark-brown: #241006;
+  --cream: #f5e6c8;                /* light text */
+}
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   2. PAGE AND STAGE
+   The stage is always 16:9 and centred, with black bars if the window is another shape.
+   ───────────────────────────────────────────────────────────────────────────── */
 
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: 'Rajdhani', 'Noto Sans Devanagari', sans-serif; }
 body { display: flex; align-items: center; justify-content: center; }
-#stage { position: relative; width: min(100vw, calc(100vh * 16 / 9)); aspect-ratio: 16 / 9; container-type: inline-size; }
-#stage > * { position: absolute; }
-#stage > img { inset: 0; width: 100%; height: 100%; }
 
-/* ── src/start ─────────────────────────────────────────────────────────── */
+#stage { position: relative; width: min(100vw, calc(100vh * 16 / 9)); aspect-ratio: 16 / 9; container-type: inline-size; }
+#stage > * { position: absolute; }              /* everything on the stage is placed by hand */
+#stage > img { inset: 0; width: 100%; height: 100%; }   /* the painted stage back and front */
+#stage { overflow: hidden; }                /* clips the How-to-play cards when they slide off the stage, so they don't show in the side bars */
+:where(#stage > *) { font-size: 0.83cqw; }      /* default text size (16px on a 1920 screen) */
+
+/* 1% of the stage's height, for the staff exit box (it sits outside the stage) */
+:root { --sh: min(0.5625vw, 1vh); }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   3. HEADER BAR (top) — src/header.ts
+   On every screen. Logos on the left, title in the middle, and on the right:
+   sound + language on the start screen, the countdown during play.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+/* The dark bar itself */
+.site-header {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--header-h);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, rgba(6, 2, 0, 0.96), rgba(16, 7, 2, 0.9));   /* bar colour */
+  border-bottom: 0.052cqw solid rgba(202, 156, 65, 0.55);                             /* thin gold line under it */
+  box-shadow: 0 0.3cqw 1.2cqw rgba(0, 0, 0, 0.5);
+  z-index: 1001;                    /* above the start screen */
+}
+
+/* 3a. Logos (left) — IITF in its own colours, the Rajasthan emblem in white */
+.event-logos {
+  position: absolute;
+  left: var(--bar-side-gap);
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--logo-gap);
+  pointer-events: none;
+}
+.event-logo {
+  display: block;
+  width: auto;
+  height: var(--logo-h);
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* IITF logo: must stay after .event-logo. The filter turns its orange/red plain white, like the Rajasthan logo */
+.event-logo-iitf {
+  height: var(--logo-iitf-h);
+  filter: brightness(0) invert(1);
+}
+/* The thin gold line between the two logos */
+.event-logo-divider {
+  width: 0.052cqw;
+  height: 4.2cqw;
+  background: linear-gradient(180deg, transparent, var(--gold) 20%, var(--gold) 80%, transparent);
+}
+
+/* 3b. Title and tagline (middle) — always exactly centred, whatever is on the sides */
+.header-title {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25cqw;                     /* space between the title and the tagline */
+  max-width: 50cqw;                 /* a longer translation is cut off with "..." */
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* "Folk Puppet Theater" */
+.header-title-main {
+  margin: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: 'Playfair Display', 'Noto Sans Devanagari', serif;
+  font-style: italic;
+  font-weight: 700;
+  font-size: var(--title-size);
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+  color: var(--gold);
+  /* black 3D edge (3 steps down-right) + a soft gold glow */
+  text-shadow: 0.03cqw 0.04cqw 0 #1a0b02, 0.06cqw 0.08cqw 0 #100601, 0.09cqw 0.12cqw 0 #050200, 0 0 1.2cqw rgba(214, 128, 16, 0.35);
+}
+/* "Make the puppet dance with your hands", with a short gold line each side */
+.header-tagline {
+  display: flex;
+  align-items: center;
+  gap: 0.7cqw;
+  font-family: 'Rajdhani', sans-serif;
+  font-size: var(--tagline-size);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: var(--cream);
+}
+.header-tagline::before,
+.header-tagline::after {
+  content: '';
+  width: 2.5cqw;                    /* length of the gold lines */
+  height: 0.052cqw;
+  background: linear-gradient(90deg, transparent, var(--gold));
+}
+.header-tagline::after { background: linear-gradient(90deg, var(--gold), transparent); }
+
+/* 3c. Right side — holds the sound + language buttons, or the timer */
+.header-right {
+  position: absolute;
+  right: var(--bar-side-gap);
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+}
+/* Sound + language buttons (start screen only; hidden during play) */
+.header-controls {
+  display: flex;
+  align-items: center;
+  gap: 1cqw;                        /* space between the sound and language buttons */
+  pointer-events: auto;
+}
+.header-controls[hidden] { display: none; }
+
+/* Sound on/off button (round) */
+.sound-button {
+  width: 3.2cqw;
+  height: 3.2cqw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: var(--gold);
+  background: transparent;
+  border: 0.052cqw solid var(--light-gold);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.sound-button:hover { background: rgba(245, 166, 35, 0.2); }
+.sound-button:focus-visible { outline: 0.1cqw solid #fff; outline-offset: 0.1cqw; }
+.sound-button svg { width: 1.6cqw; height: 1.6cqw; }   /* speaker icon size */
+
+/* Language button ("English ▼") */
+.footer-language { position: relative; }        /* the menu (section 4) is placed from here */
+.language-button {
+  display: flex;
+  align-items: center;
+  gap: 0.45cqw;
+  padding: 0.45cqw 1cqw;
+  font: inherit;
+  font-size: 1.35cqw;
+  font-weight: 700;
+  color: var(--gold);
+  background: transparent;
+  border: 0.052cqw solid var(--light-gold);
+  border-radius: 2cqw;
+  cursor: pointer;
+}
+.language-button:hover { background: rgba(245, 166, 35, 0.2); }
+.language-button:focus-visible,
+.language-menu button:focus-visible { outline: 0.1cqw solid #fff; outline-offset: 0.1cqw; }
+.language-button svg { width: 1.5cqw; height: 1.5cqw; }   /* globe icon size */
+.language-caret { font-size: 0.6cqw; transition: transform 0.15s ease; }
+.language-button[aria-expanded="true"] .language-caret { transform: rotate(180deg); }
+
+/* Countdown during play (takes the place of sound + language) — src/main.ts */
+.session-timer {
+  min-width: 4.4cqw;
+  padding: 0.15cqw 0.9cqw;
+  box-sizing: border-box;
+  text-align: center;
+  font-family: 'Yatra One', serif;
+  font-size: var(--timer-size);
+  line-height: 1.2;
+  color: #ffd27a;
+  background: rgba(14, 8, 12, 0.72);
+  border: 0.052cqw solid rgba(245, 166, 35, 0.6);
+  border-radius: 0.6cqw;
+  transition: color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+}
+.session-timer[hidden] { display: none; }
+/* Last 10 seconds: brighter amber with a glow (per DESIGN.md) */
+.session-timer.is-ending { color: #ffbc47; border-color: #ffbc47; box-shadow: 0 0 1.56cqw rgba(245, 166, 35, 0.5); }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   4. LANGUAGE MENU — src/footer.ts
+   Drops down from the language button, lined up with its right edge.
+   Two groups ("International", "India"), each a two-column grid.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+/* The panel */
+.language-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.6cqw);         /* gap under the button */
+  width: 27cqw;                     /* panel width */
+  box-sizing: border-box;
+  padding: 0.8cqw 0.9cqw 0.9cqw;
+  background: rgba(18, 9, 5, 0.94);
+  backdrop-filter: blur(0.5cqw);
+  -webkit-backdrop-filter: blur(0.5cqw);
+  border: 0.052cqw solid rgba(245, 166, 35, 0.6);
+  border-radius: 0.9cqw;
+  box-shadow: 0 0.6cqw 2cqw rgba(0, 0, 0, 0.65);
+  animation: language-rise 0.14s ease-out;
+}
+.language-menu[hidden] { display: none; }
+@keyframes language-rise { from { opacity: 0; transform: translateY(-0.5cqw); } }
+
+/* Group headings: "INTERNATIONAL", "INDIA" */
+.language-group-title {
+  margin: 0.2cqw 0.6cqw 0.4cqw;
+  font-size: 0.68cqw;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+/* The second heading gets a thin line above it */
+.language-grid + .language-group-title {
+  margin-top: 0.8cqw;
+  padding-top: 0.7cqw;
+  border-top: 0.052cqw solid rgba(202, 156, 65, 0.3);
+}
+
+/* The two-column grid of languages */
+.language-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;   /* number of columns */
+  gap: 0.15cqw 0.5cqw;              /* row gap, column gap */
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* One language, e.g. "Français FR" */
+.language-menu button {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 0.45cqw;
+  padding: 0.42cqw 0.6cqw;
+  font: inherit;
+  font-size: 1.05cqw;               /* language name size */
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: left;
+  color: #f7efe0;
+  background: transparent;
+  border: 0;
+  border-radius: 0.5cqw;
+  cursor: pointer;
+}
+/* The small code after the name ("FR") */
+.language-code { font-size: 0.62cqw; font-weight: 700; letter-spacing: 0.06em; color: #a8977a; }
+.language-menu button:hover { background: rgba(245, 166, 35, 0.14); }
+/* The chosen language (keep after :hover) */
+.language-menu button.is-selected { color: var(--light-gold); background: rgba(245, 166, 35, 0.22); box-shadow: inset 0 0 0 0.052cqw rgba(245, 166, 35, 0.55); }
+.language-menu button.is-selected .language-code { color: var(--gold); }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   5. START SCREEN — the hand-gesture row — src/start.ts
+   The start screen is a see-through layer over the stage. It holds only the
+   gesture row (just above the bottom bar) and the Play button (section 6).
+   ───────────────────────────────────────────────────────────────────────────── */
 
 #start-screen {
-  --gold: #ca9c41;
-  --amber: #d68010;
-  --light-gold: #ffd58a;
-  --dark-brown: #241006;
-  --cream: #f5e6c8;
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse 60% 55% at center, transparent 0%, rgba(10, 4, 0, 0.78) 100%);
+  background: transparent;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
   z-index: 1000;
-  padding: 3% 0 9.5% 0;
+  /* top: room for the header; bottom: room for the footer + the gap above it */
+  padding: var(--header-h) 0 calc(var(--footer-h) + var(--gesture-lift)) 0;
   overflow: hidden;
 }
+/* Fades out when Play is pressed */
+#start-screen.fade-out { animation: ss-fadeout 0.5s ease forwards; }
+@keyframes ss-fadeout  { to { opacity: 0; pointer-events: none; } }
 
-.ss-title {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0;
-  text-align: center;
-}
-.ss-title-first {
-  display: flex;
-  align-items: center;
-  gap: 1cqw;
-  width: min(26cqw, 70%);
-  font-family: 'Cinzel', 'Noto Sans Devanagari', serif;
-  font-weight: 600;
-  font-size: clamp(22px, 3.4vw, 46px);
-  color: var(--light-gold);
-  letter-spacing: 0.08em;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
-  line-height: 1.2;
-}
-.ss-title-first::before,
-.ss-title-first::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--gold));
-}
-.ss-title-first::after { background: linear-gradient(90deg, var(--gold), transparent); }
-.ss-title-main {
-  font-family: 'Playfair Display', 'Noto Sans Devanagari', serif;
-  font-style: italic;
-  font-weight: 700;
-  font-size: clamp(32px, 6vw, 80px);
-  color: var(--gold);
-  letter-spacing: 0.01em;
-  text-shadow: 0 0 40px rgba(214, 128, 16, 0.45);
-  line-height: 1.15;
-  max-width: 85cqw;
-}
-
-/* A thin gold line on each side, like the title's dividers */
-.ss-tagline {
-  display: flex;
-  align-items: center;
-  gap: 1cqw;
-  width: min(42cqw, 90%);
-  font-family: 'Rajdhani', sans-serif;
-  font-size: clamp(11px, 1.1vw, 16px);
-  color: var(--cream);
-  letter-spacing: 0.25em;
-  text-transform: uppercase;
-  text-align: center;
-  font-weight: 600;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
-}
-.ss-tagline::before,
-.ss-tagline::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--gold));
-}
-.ss-tagline::after { background: linear-gradient(90deg, var(--gold), transparent); }
-
+/* Pushes the row to the bottom of the free space */
 .ss-gestures {
   flex: 1;
   display: flex;
@@ -97,40 +375,45 @@ body { display: flex; align-items: center; justify-content: center; }
   justify-content: center;
   width: 100%;
 }
-
+/* The row of six */
 .ss-gesture-row {
   display: flex;
-  gap: clamp(2.5cqw, 5vw, 8vw);
+  gap: var(--gesture-gap);
   align-items: flex-end;
 }
-
+/* One icon with its word under it */
 .ss-gesture {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.8cqw;
+  gap: 0.8cqw;                      /* space between icon and word */
 }
-
 .ss-gesture-icon {
-  width: clamp(32px, 4.5cqw, 56px);
-  height: clamp(32px, 4.5cqw, 56px);
+  width: var(--gesture-icon-size);
+  height: var(--gesture-icon-size);
   object-fit: contain;
 }
-
 .ss-gesture span {
   font-family: 'Rajdhani', sans-serif;
-  font-size: clamp(12px, 1.4cqw, 20px);
+  font-size: var(--gesture-label-size);
   font-weight: 700;
   color: var(--cream);
   text-align: center;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+  text-shadow: 0 0.052cqw 0.16cqw rgba(0, 0, 0, 0.7);
 }
 
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   6. START SCREEN — the "Play the Show" button — src/start.ts
+   Line — ◆ — [ ▶ Play the Show → ] — ◆ — line, centred on the bottom bar.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+/* The whole control, lines included */
 .ss-btn-wrap {
   position: absolute;
   left: 50%;
-  bottom: 4%;
-  transform: translateX(-50%);
+  bottom: calc(var(--footer-h) / 2);   /* centred on the footer bar */
+  transform: translate(-50%, 50%);
   display: flex;
   align-items: center;
   gap: 0;
@@ -139,20 +422,21 @@ body { display: flex; align-items: center; justify-content: center; }
   background: transparent;
   cursor: pointer;
   font: inherit;
-  width: 62cqw;
+  width: 62cqw;                     /* total width, lines included */
   z-index: 1001;
 }
-.ss-btn-wrap:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+.ss-btn-wrap:focus-visible { outline: 0.16cqw solid #fff; outline-offset: 0.21cqw; }
 
-/* A single thin line on each side of the Play button, thin at the outer end */
+/* The thin line on each side, fading at the outer end */
 .ss-btn-label {
   flex: none;
-  width: 20cqw;
-  height: 1px;
+  width: 20cqw;                     /* length of each line */
+  height: 0.052cqw;
   background: linear-gradient(90deg, transparent, rgba(255, 213, 138, 0.8));
 }
 .ss-btn-label:last-of-type { background: linear-gradient(90deg, rgba(255, 213, 138, 0.8), transparent); }
 
+/* The ◆ diamonds */
 .ss-btn-diamond {
   flex: none;
   margin: 0 0.6cqw;
@@ -161,25 +445,27 @@ body { display: flex; align-items: center; justify-content: center; }
   opacity: 0.9;
 }
 
+/* The gold pill button */
 .ss-btn {
   position: relative;
   overflow: hidden;
   background: linear-gradient(135deg, #ca9c41 0%, #c48829 50%, #d68010 100%);
   color: #241006;
-  border: 1px solid #FFD58A;
-  border-radius: 3.5cqw;
-  padding: 1.3cqw 3.4cqw;
+  border: 0.052cqw solid var(--light-gold);
+  border-radius: 2.6cqw;
+  padding: 0.7cqw 2.4cqw;           /* button size: top/bottom, left/right */
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 1.2cqw;
-  box-shadow: 0 12px 40px rgba(245, 166, 35, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  gap: 1.2cqw;                      /* space between ▶, text and → */
+  box-shadow: 0 0.63cqw 2.08cqw rgba(245, 166, 35, 0.5), inset 0 0.052cqw 0 rgba(255, 255, 255, 0.3);
   cursor: pointer;
   user-select: none;
+  margin: 0.4cqw 0;                 /* space above and below the button */
   flex: 1;
   white-space: nowrap;
 }
-/* Touch screen: no hover reaction, just a slow shine sweep */
+/* Touch screen: no hover effect, just a slow shine sweeping across */
 .ss-btn::after {
   content: '';
   position: absolute;
@@ -192,70 +478,206 @@ body { display: flex; align-items: center; justify-content: center; }
   0%, 60% { transform: translateX(-120%); }
   100% { transform: translateX(120%); }
 }
-.ss-btn:active { transform: translateY(1px); }
+.ss-btn:active { transform: translateY(0.052cqw); }
 
-.ss-play-icon {
-  font-size: 1.6cqw;
-  color: #241006;
-  font-weight: 700;
-}
-
+/* ▶ */
+.ss-play-icon { font-size: 1.3cqw; color: #241006; font-weight: 700; }
+/* "Play the Show" */
 .ss-btn-text {
   font-family: 'Rajdhani', sans-serif;
-  font-size: 1.7cqw;
+  font-size: var(--play-text-size);
   font-weight: 700;
   color: #241006;
   line-height: 1.1;
   letter-spacing: 0.02em;
 }
+/* → */
+.ss-arrow { font-size: 1.2cqw; color: #241006; }
 
-.ss-arrow {
-  font-size: 1.4cqw;
-  color: #241006;
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   7. FOOTER BAR (bottom) — src/footer.ts
+   Shown on the start screen (the Play button sits on it). Hidden during play.
+   It sits under the start screen layer (999 < 1000) so the Play button is on top.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+/* The dark bar itself */
+.site-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--footer-h);
+  padding: 0 var(--bar-side-gap);
+  box-sizing: border-box;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1cqw;
+  color: #cfc4b0;
+  font-size: 0.95cqw;
+  background: linear-gradient(0deg, rgba(6, 2, 0, 0.96), rgba(16, 7, 2, 0.9));   /* bar colour */
+  border-top: 0.052cqw solid rgba(202, 156, 65, 0.55);                           /* thin gold line on top */
+  box-shadow: 0 -0.3cqw 1.2cqw rgba(0, 0, 0, 0.5);
+  z-index: 999;
+  pointer-events: none;             /* only the Back button area takes taps */
+}
+/* Hidden during play (needed because the bar sets display: flex) */
+.site-footer[hidden] { display: none; }
+
+/* Left side: Back button */
+.footer-left { position: relative; display: flex; pointer-events: auto; }
+.back-button {
+  padding: 0.45cqw 1cqw;
+  font: inherit;
+  font-size: 1.35cqw;
+  font-weight: 700;
+  color: var(--gold);
+  background: transparent;
+  border: 0.052cqw solid var(--light-gold);
+  border-radius: 2cqw;
+  cursor: pointer;
+}
+.back-button:hover { background: rgba(245, 166, 35, 0.2); }
+.back-button:focus-visible { outline: 0.1cqw solid #fff; outline-offset: 0.1cqw; }
+/* A hidden Back keeps its space */
+.back-button[hidden] { display: inline-block; visibility: hidden; }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   8. PLAY SCREEN — "Raise Your Hands" hint and How-to-play cards — src/main.ts, src/howto.ts
+   Shown during play once the camera has seen no hand for 1.5 s.
+   The How-to-play cards slide in at 1 to 11 s, 30 to 40 s and 60 to 70 s of a session.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+.hand-hint {
+  left: 50%;
+  top: 12.5%;                       /* distance from the top of the screen (below the header) */
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3cqw;
+  padding: 0.8cqw 1.8cqw;
+  box-sizing: border-box;
+  text-align: center;
+  color: #f7efe0;
+  background: rgba(14, 8, 12, 0.72);
+  border: 0.052cqw solid rgba(245, 166, 35, 0.6);
+  border-radius: 0.6cqw;
+  z-index: 10;
+  pointer-events: none;
+}
+.hand-hint[hidden] { display: none; }
+.hand-hint-title { font-family: 'Yatra One', serif; font-size: 1.9cqw; line-height: 1.15; color: #f5a623; }   /* "Raise Your Hands" */
+.hand-hint-how { font-size: 1.15cqw; font-weight: 700; line-height: 1.3; }                                   /* "Show your palms to the camera" */
+
+/* How-to-play cards: three gestures on the left, three on the right (src/howto.ts).
+   Dark glass with a gold edge. Each card slides in from its own edge at the times in
+   src/howtoTiming.ts, and slides back out. */
+.howto-card {
+  position: absolute;
+  top: var(--header-h);                           /* from just under the header bar... */
+  bottom: 1cqw;                                   /* ...to just above the bottom of the stage */
+  width: 11.3cqw;                                 /* the width of the red boxes marked on the user's screenshot */
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.8cqw;
+  padding: 1.4cqw 0.9cqw;
+  text-align: center;
+  color: #f7efe0;
+  background: linear-gradient(145deg, rgba(40, 22, 12, 0.62), rgba(14, 8, 12, 0.34));
+  backdrop-filter: blur(0.6cqw) saturate(1.2);
+  -webkit-backdrop-filter: blur(0.6cqw) saturate(1.2);
+  border: 0.052cqw solid rgba(255, 213, 138, 0.6);
+  border-radius: 1.2cqw;
+  box-shadow: 0 0.8cqw 2cqw rgba(0, 0, 0, 0.35), inset 0 0.1cqw 0 rgba(255, 255, 255, 0.3);
+  z-index: 10;
+  pointer-events: none;
+  transition: transform 0.6s ease;                /* the slide in and out */
+}
+/* Closed: pushed off their own edge (.howto-card.howto-open below is more specific, so it wins in any order) */
+.howto-left {
+  left: 0.2cqw;
+  transform: translateX(-130%);
+}
+.howto-right {
+  right: 0.2cqw;
+  transform: translateX(130%);
+}
+/* Open: slid back on to the stage */
+.howto-card.howto-open {
+  transform: translateX(0);
+}
+.howto-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6cqw;
+}
+.howto-icon {
+  flex: none;
+  width: 3.2cqw;
+  height: 3.2cqw;
+  object-fit: contain;
+}
+.howto-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3cqw;
+  min-width: 0;
+}
+.howto-name {
+  font-family: 'Yatra One', serif;
+  font-size: 1.5cqw;
+  line-height: 1.15;
+  color: #ffd58a;                                 /* the gesture name, e.g. "Head" */
+}
+.howto-how {
+  font-size: 1.1cqw;
+  font-weight: 700;
+  line-height: 1.3;                               /* what to do with the finger */
 }
 
-#start-screen.fade-out { animation: ss-fadeout 0.5s ease forwards; }
-@keyframes ss-fadeout  { to { opacity: 0; pointer-events: none; } }
 
-@media (prefers-reduced-motion: reduce) {
-  .ss-btn-ring, .language-menu, .ss-btn-label::before, .ss-btn-label::after, .ss-btn::after { animation: none; }
-}
+/* ─────────────────────────────────────────────────────────────────────────────
+   9. HIDDEN TEST PANELS — src/hands.ts, src/banners.ts
+   Not shown to visitors. Tap the language button 4 times within 2 s to show the
+   camera preview (testing only). The finger guide and dance coach stay hidden.
+   ───────────────────────────────────────────────────────────────────────────── */
 
-/* ── src/hands ─────────────────────────────────────────────────────────── */
-
-/* Hidden: the real camera is mounted on the kiosk itself, so no on-screen preview is shown. Tracking still runs behind it. */
+/* Camera preview */
 .left-column { left: 0.8%; top: 14%; width: 15.5%; flex-direction: column; gap: 0.7cqw; z-index: 10; display: none; }
-/* Testing only: tap the language button 4 times to show it again (see src/footer.ts) */
 #stage.show-cam .left-column { display: flex; }
-.cam { position: relative; width: 100%; aspect-ratio: 4 / 3; flex: none; margin: 0; overflow: hidden; border: 1px solid rgba(245, 166, 35, 0.5); border-radius: 8px; background: #000; z-index: 10; }
+.cam { position: relative; width: 100%; aspect-ratio: 4 / 3; flex: none; margin: 0; overflow: hidden; border: 0.052cqw solid rgba(245, 166, 35, 0.5); border-radius: 0.42cqw; background: #000; z-index: 10; }
 .cam video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
 .cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 
-
-/* ── src/banners ───────────────────────────────────────────────────────── */
-
-.banner { top: 18%; width: 15.5%; padding: 0.9cqw 0.8cqw; box-sizing: border-box; display: flex; flex-direction: column; gap: 0.55cqw; color: #f7efe0; background: rgba(14, 8, 12, 0.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid rgba(245, 166, 35, 0.5); border-radius: 0.8cqw; z-index: 10; overflow: hidden; }
-/* Dance-coach panel: hidden on the play screen (moved to the start screen's instructions) */
-.banner-left { display: none; }
-/* Finger-guide panel: hidden on the play screen (moved to the start screen's instructions) */
-.banner-right { display: none; }
+/* Side panels (both hidden; .banner-left/.banner-right must stay after .banner) */
+.banner { top: 18%; width: 15.5%; padding: 0.9cqw 0.8cqw; box-sizing: border-box; display: flex; flex-direction: column; gap: 0.55cqw; color: #f7efe0; background: rgba(14, 8, 12, 0.5); backdrop-filter: blur(0.31cqw); -webkit-backdrop-filter: blur(0.31cqw); border: 0.052cqw solid rgba(245, 166, 35, 0.5); border-radius: 0.8cqw; z-index: 10; overflow: hidden; }
+.banner-left { display: none; }     /* dance coach */
+.banner-right { display: none; }    /* finger guide */
 .banner-title { font-family: 'Yatra One', serif; font-size: 1.8cqw; line-height: 1.15; color: #f5a623; text-align: center; }
 
-.guide-row { display: flex; gap: 0.6cqw; align-items: flex-start; padding-top: 0.55cqw; border-top: 1px solid rgba(247, 239, 224, 0.14); }
+/* Finger guide rows */
+.guide-row { display: flex; gap: 0.6cqw; align-items: flex-start; padding-top: 0.55cqw; border-top: 0.052cqw solid rgba(247, 239, 224, 0.14); }
 .guide-dot { flex: none; display: inline-block; width: 0.9cqw; height: 0.9cqw; margin-top: 0.25cqw; border-radius: 50%; background: var(--finger); }
 .guide-words { flex: 1; min-width: 0; }
 .guide-name { font-size: 1.15cqw; font-weight: 700; line-height: 1.25; }
 .guide-does { font-size: 1.06cqw; font-weight: 700; color: var(--finger); line-height: 1.3; }
 .guide-meter { height: 0.35cqw; margin-top: 0.22cqw; background: rgba(247, 239, 224, 0.14); border-radius: 1cqw; overflow: hidden; }
 .guide-meter b { display: block; height: 100%; width: 0; background: var(--finger); transition: width 0.08s linear; }
-.guide-note { font-size: 0.95cqw; line-height: 1.3; color: #cfc4b0; text-align: center; padding-top: 0.45cqw; border-top: 1px solid rgba(247, 239, 224, 0.14); }
+.guide-note { font-size: 0.95cqw; line-height: 1.3; color: #cfc4b0; text-align: center; padding-top: 0.45cqw; border-top: 0.052cqw solid rgba(247, 239, 224, 0.14); }
 
-.dance-now { display: flex; flex-direction: column; align-items: center; gap: 0.3cqw; min-height: 8.5cqw; justify-content: center; padding: 0.7cqw 0.4cqw; box-sizing: border-box; text-align: center; background: rgba(245, 166, 35, 0.14); border: 1px solid rgba(245, 166, 35, 0.55); border-radius: 0.6cqw; }
+/* Dance coach */
+.dance-now { display: flex; flex-direction: column; align-items: center; gap: 0.3cqw; min-height: 8.5cqw; justify-content: center; padding: 0.7cqw 0.4cqw; box-sizing: border-box; text-align: center; background: rgba(245, 166, 35, 0.14); border: 0.052cqw solid rgba(245, 166, 35, 0.55); border-radius: 0.6cqw; }
 .dance-big { font-family: 'Yatra One', serif; font-size: 2cqw; line-height: 1.2; color: #ffd27a; }
 .dance-how { font-size: 1.05cqw; font-weight: 500; line-height: 1.3; }
 .dance-fingers { display: flex; gap: 0.4cqw; }
 .dance-fingers .guide-dot { width: 1.1cqw; height: 1.1cqw; margin: 0; }
-
 .dance-list { list-style: none; counter-reset: move; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.15cqw; }
 .dance-list li { counter-increment: move; display: flex; align-items: baseline; gap: 0.55cqw; padding: 0.26cqw 0.5cqw; border-radius: 0.4cqw; color: #e6dcc8; }
 .dance-list li::before { content: counter(move); font-size: 1.15cqw; font-weight: 700; color: #f5a623; }
@@ -265,60 +687,42 @@ body { display: flex; align-items: center; justify-content: center; }
 .dance-list li.is-done { opacity: 0.45; text-decoration: line-through; }
 
 
-/* ── src/footer ────────────────────────────────────────────────────────── */
+/* ─────────────────────────────────────────────────────────────────────────────
+   10. STAFF EXIT — src/exit.ts
+   An invisible strip down the left edge: hold 5 s, then "Exit?" and a PIN keypad.
+   It sits outside the stage, so it uses --sh (1% of the stage height), not cqw.
+   The strip is kept narrower than the bars' side gap so it never covers a button.
+   ───────────────────────────────────────────────────────────────────────────── */
 
-/* Same floating position on every screen: no bar, sound/language stay bottom-right, back sits on the same line at bottom-left */
-.site-footer {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 4%;
-  padding: 0 4%;
-  box-sizing: border-box;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1cqw;
-  color: #cfc4b0;
-  font-size: 0.95cqw;
-  background: transparent;
-  border-top: none;
-  z-index: 1001;
-  /* The bar spans the full width even though it's invisible in the middle; without this
-     that empty middle strip sits in front of the Play button and swallows its clicks */
-  pointer-events: none;
+.exit-corner { position: fixed; top: 0; bottom: 0; left: 0; width: calc(3 * var(--sh)); z-index: 5000; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.exit-overlay { position: fixed; inset: 0; z-index: 5001; display: flex; align-items: center; justify-content: center; background: rgba(10, 4, 0, 0.72); touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.exit-box { min-width: calc(34 * var(--sh)); padding: calc(3 * var(--sh)); box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: calc(2 * var(--sh)); color: #f5e6c8; background: #241006; border: calc(0.19 * var(--sh)) solid #FFD58A; border-radius: calc(1.6 * var(--sh)); text-align: center; }
+.exit-title { margin: 0; font-family: 'Yatra One', serif; font-weight: normal; font-size: calc(4.5 * var(--sh)); color: #ca9c41; }
+.exit-text { margin: 0; font-size: calc(2.4 * var(--sh)); }
+.exit-msg { margin: 0; min-height: 1.3em; font-size: calc(2.2 * var(--sh)); color: #ff8a7a; }
+.exit-dots { font-size: calc(3 * var(--sh)); letter-spacing: calc(0.6 * var(--sh)); color: #FFD58A; }
+.exit-row { display: flex; gap: calc(2 * var(--sh)); }
+.exit-keys { display: grid; grid-template-columns: repeat(3, calc(12 * var(--sh))); gap: calc(1.4 * var(--sh)); }
+.exit-btn { min-width: calc(12 * var(--sh)); padding: calc(1.4 * var(--sh)) calc(2.4 * var(--sh)); font: inherit; font-size: calc(2.8 * var(--sh)); color: #ca9c41; background: transparent; border: calc(0.19 * var(--sh)) solid #FFD58A; border-radius: calc(1 * var(--sh)); cursor: pointer; }
+.exit-keys .exit-btn { height: calc(9 * var(--sh)); padding: 0; font-size: calc(3.6 * var(--sh)); }
+.exit-btn.is-ok { color: #241006; background: #ca9c41; }
+.exit-btn:active { background: rgba(255, 213, 138, 0.25); }
+.exit-btn.is-ok:active { background: #FFD58A; }
+.exit-btn:focus-visible { outline: calc(0.28 * var(--sh)) solid #fff; outline-offset: calc(0.28 * var(--sh)); }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   11. FIXES THAT MUST STAY LAST
+   They override rules above, so keep them at the very end of the file.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+/* Spaced-out letters break apart joined characters in Indian scripts (and Arabic, Thai),
+   so only English keeps letter-spacing. The exit box is outside the stage and keeps its own. */
+:root:not([lang="en"]) #stage * { letter-spacing: 0 !important; }
+
+/* Visitors who ask their system for less motion: no shine, no menu slide, no timer fade, no card slide */
+@media (prefers-reduced-motion: reduce) {
+  .language-menu, .ss-btn::after { animation: none; }
+  .session-timer { transition: none; }
+  .howto-card { transition: none; }
 }
-.footer-left, .footer-right { pointer-events: auto; }
-.back-button { padding: 0.45cqw 1cqw; font: inherit; font-size: 1.35cqw; font-weight: 700; color: #ca9c41; background: transparent; border: 1px solid #FFD58A; border-radius: 2cqw; cursor: pointer; }
-.back-button:hover { background: rgba(245, 166, 35, 0.2); }
-/* Hidden Back keeps its space, so the language button does not move */
-.back-button[hidden] { display: inline-block; visibility: hidden; }
-.footer-left { position: relative; display: flex; }
-.footer-right { display: flex; align-items: center; gap: 1cqw; }
-.sound-button { width: 3.2cqw; height: 3.2cqw; display: flex; align-items: center; justify-content: center; padding: 0; color: #ca9c41; background: transparent; border: 1px solid #FFD58A; border-radius: 50%; cursor: pointer; }
-.sound-button:hover { background: rgba(245, 166, 35, 0.2); }
-.sound-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.sound-button svg { width: 1.6cqw; height: 1.6cqw; }
-.back-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.site-footer.is-locked .footer-language { pointer-events: none; opacity: 0.35; }
-.session-timer { top: 2%; right: 2%; min-width: 5cqw; padding: 0.5cqw 1cqw; box-sizing: border-box; text-align: center; font-family: 'Yatra One', serif; font-size: 3.4cqw; line-height: 1.2; color: #ffd27a; background: rgba(14, 8, 12, 0.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid rgba(245, 166, 35, 0.6); border-radius: 0.6cqw; z-index: 10; }
-.session-timer[hidden] { display: none; }
-
-.footer-language { position: relative; }
-.language-button { display: flex; align-items: center; gap: 0.45cqw; padding: 0.45cqw 1cqw; font: inherit; font-size: 1.35cqw; font-weight: 700; color: #ca9c41; background: transparent; border: 1px solid #FFD58A; border-radius: 2cqw; cursor: pointer; }
-.language-button:hover { background: rgba(245, 166, 35, 0.2); }
-.language-button:focus-visible, .language-menu button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.language-button svg { width: 1.5cqw; height: 1.5cqw; }
-.language-caret { font-size: 0.6cqw; transition: transform 0.15s ease; }
-.language-button[aria-expanded="true"] .language-caret { transform: rotate(180deg); }
-
-/* Opens upward from the button */
-.language-menu { position: absolute; left: 50%; bottom: calc(100% + 0.5cqw); transform: translateX(-50%); min-width: 9cqw; margin: 0; padding: 0.35cqw; list-style: none; background: #1a1014; border: 1px solid rgba(245, 166, 35, 0.6); border-radius: 0.6cqw; box-shadow: 0 0.5cqw 1.5cqw rgba(0, 0, 0, 0.6); animation: language-rise 0.14s ease-out; }
-.language-menu[hidden] { display: none; }
-@keyframes language-rise { from { opacity: 0; transform: translate(-50%, 0.5cqw); } }
-.language-menu button { width: 100%; padding: 0.45cqw 0.7cqw; font: inherit; font-weight: 700; text-align: left; color: #f7efe0; background: transparent; border: 0; border-radius: 0.4cqw; cursor: pointer; }
-.language-menu button:hover { background: rgba(245, 166, 35, 0.2); }
-.language-menu button.is-selected { color: #1a0a00; background: #f5a623; }
-
-/* Spaced-out letters break apart joined Devanagari characters */
-:root[lang="hi"] body * { letter-spacing: 0 !important; }
