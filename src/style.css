@@ -78,7 +78,7 @@ body { display: flex; align-items: center; justify-content: center; }
 #stage { position: relative; width: min(100vw, calc(100vh * 16 / 9)); aspect-ratio: 16 / 9; container-type: inline-size; }
 #stage > * { position: absolute; }              /* everything on the stage is placed by hand */
 #stage > img { inset: 0; width: 100%; height: 100%; }   /* the painted stage back and front */
-#stage { overflow: hidden; }                /* clips the How-to-play cards when they slide off the stage, so they don't show in the side bars */
+#stage { overflow: visible; }                /* lets the How-to-play cards sit with their outer end outside the stage; closed cards are hidden instead (see .howto-card) */
 :where(#stage > *) { font-size: 0.83cqw; }      /* default text size (16px on a 1920 screen) */
 
 /* 1% of the stage's height, for the staff exit box (it sits outside the stage) */
@@ -158,7 +158,7 @@ body { display: flex; align-items: center; justify-content: center; }
   overflow: hidden;
   text-overflow: ellipsis;
   font-family: 'Playfair Display', 'Noto Sans Devanagari', serif;
-  font-style: italic;
+  font-style: normal;
   font-weight: 700;
   font-size: var(--title-size);
   line-height: 1.05;
@@ -585,7 +585,7 @@ body { display: flex; align-items: center; justify-content: center; }
   flex-direction: column;
   justify-content: center;
   gap: 1.8cqw;
-  padding: 1.4cqw 0.9cqw;
+  padding: 1.4cqw 1.1cqw;
   text-align: center;
   color: #f7efe0;
   background: linear-gradient(145deg, rgba(40, 22, 12, 0.62), rgba(14, 8, 12, 0.34));
@@ -596,38 +596,42 @@ body { display: flex; align-items: center; justify-content: center; }
   box-shadow: 0 0.8cqw 2cqw rgba(0, 0, 0, 0.35), inset 0 0.1cqw 0 rgba(255, 255, 255, 0.3);
   z-index: 10;
   pointer-events: none;
-  transition: transform 0.6s ease;                /* the slide in and out */
+  visibility: hidden;                             /* closed cards are hidden, so they never show in the side bars */
+  transition: transform 1.8s ease-in-out, visibility 1.8s; /* the slide out: 1.8 s, soft at both ends, the same length as the slide in */
 }
 /* Closed: pushed off their own edge (.howto-card.howto-open below is more specific, so it wins in any order) */
 .howto-left {
-  left: 0.2cqw;
+  left: -1.5cqw;                                  /* outer end sits just outside the stage edge */
+  padding-left: 2.2cqw;                           /* the outer side is cut by the screen edge, so the text gets more room here */
   transform: translateX(-130%);
 }
 .howto-right {
-  right: 0.2cqw;
+  right: -1.5cqw;                                 /* outer end sits just outside the stage edge */
+  padding-right: 2.2cqw;                          /* the outer side is cut by the screen edge, so the text gets more room here */
   transform: translateX(130%);
 }
-/* Open: slid back on to the stage */
+/* Open: slid back on to the stage. The slide in is slow (1.8 s); the slide out is also 1.8 s (.howto-card above) */
 .howto-card.howto-open {
+  visibility: visible;                            /* shown at once, then slides in from the outside edge */
+  transition: transform 1.8s ease, visibility 0s;
   transform: translateX(0);
 }
 .howto-item {
   display: flex;
-  flex-direction: column;
+  flex-direction: column;                         /* the hand on top, the name and the guide below */
   align-items: center;
-  gap: 0.6cqw;
+  gap: 1cqw;
 }
 .howto-icon {
   flex: none;
-  width: 3.2cqw;
-  height: 3.2cqw;
+  width: 3.6cqw;
+  height: 3.6cqw;
   object-fit: contain;
 }
 .howto-text {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 0.3cqw;
+  gap: 0.25cqw;
   min-width: 0;
 }
 .howto-name {
@@ -724,5 +728,5 @@ body { display: flex; align-items: center; justify-content: center; }
 @media (prefers-reduced-motion: reduce) {
   .language-menu, .ss-btn::after { animation: none; }
   .session-timer { transition: none; }
-  .howto-card { transition: none; }
+  .howto-card, .howto-card.howto-open { transition: none; }
 }

@@ -17,7 +17,7 @@ const LEFT: Gesture[] = [
 ];
 const RIGHT: Gesture[] = [
   { finger: 'middle', name: 'guide.middle.does', how: 'howto.other' },
-  { finger: 'thumb', name: 'guide.thumb.does', how: 'howto.jump' },
+  { finger: 'jump', name: 'guide.thumb.does', how: 'howto.jump' },
   { finger: 'pinch', name: 'guide.pinch.does', how: 'howto.spin' },
 ];
 

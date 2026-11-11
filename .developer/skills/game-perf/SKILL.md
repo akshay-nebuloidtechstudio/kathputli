@@ -1,0 +1,324 @@
+---
+name: game-perf
+description: Per-frame performance and GC-pressure optimization for JS/TS game code. Use when editing game loops, update functions, render passes, physics steps, particle systems, or any code that runs every frame; when diagnosing jank, frame drops, or stuttering; when allocations show up in flame graphs; or when the user mentions frame budget, hot paths, lag, or 'feels janky'. Identifies common allocation anti-patterns (spread in loops, .map/.filter chains in update, closures captured per frame) and provides pooled / pre-allocated alternatives.
+---
+
+# Game Performance Optimization
+
+Sources: These are standard JavaScript engine behaviours (generational GC, hidden-class stability) rather than game-specific findings — see V8's public documentation on allocation and garbage collection. Spatial hashing is textbook broad-phase collision detection. No figures here are benchmarks; measure your own hot path with a profiler before optimising it.
+
+This skill provides patterns for writing allocation-free, GC-friendly code in game loops and hot paths. Apply these patterns proactively when working on any code that executes per-frame.
+
+## In this project (Katputli)
+
+Hot paths, in order of how often they run:
+
+- `Puppet.step()` in `src/puppets.ts` — 120 Hz per puppet, with inner `ITERATIONS` loops. `holdTorso()` and `stayOnHeadString()` run inside those loops. Nothing here may allocate.
+- `frame()` in `src/main.ts` — every animation frame. `updateRig()`, `demoPose()`, `circlePose()` and `Puppet.follow()` run from it.
+- `PuppetView.update()` in `src/puppet3d.ts` — every frame per puppet. Uses instance scratch (`attach`, `stringTop`, `stringLine`, `armXs`/`armYs`/`armZs`) and the `armZ()` method instead of closures.
+- The hand-tracking callback in `src/hands.ts` — each camera reading (every 40 ms, or 66 ms with no GPU). Less hot; it still uses `.map`/`.forEach` and is not yet cleaned up.
+
+Already fixed (2026-11-10): `reduce` closures in `holdTorso`, `Object.keys` + a new target object in `follow()`, `[..].filter().map()` + spread in `frame()`, new pose objects in `demoPose`/`circlePose` (now `rig.scratch`), and the `local`/`forward`/`armZ` closures, tuples and `forEach` in `PuppetView.update()`. `handToPose()` and `restPose()` in `src/control.ts` still return a new object per call (one per hand per frame); left as is because they are pure functions with tests.
+
+## Anti-Patterns and Fixes
+
+### 1. Spread Operator Copies
+
+Problem: Spread creates a new array every call.
+
+```ts
+// BAD: Creates new array every frame
+const context = {
+  enemies: [...this.enemies],
+  projectiles: [...this.projectiles],
+};
+```
+
+Fix: Pass readonly references.
+
+```ts
+// GOOD: Zero allocation
+const context = {
+  enemies: this.enemies as readonly EnemyState[],
+  projectiles: this.projectiles as readonly ProjectileState[],
+};
+```
+
+### 2. Array.filter() in Hot Paths
+
+Problem: `filter()` always creates a new array.
+
+```ts
+// BAD: New array every call
+const activeEnemies = enemies.filter(e => e.active);
+```
+
+Fix: In-place filtering with swap-and-truncate.
+
+```ts
+// GOOD: Mutate in place
+function filterInPlace<T>(array: T[], predicate: (item: T) => boolean): void {
+  let writeIndex = 0;
+  for (let i = 0; i < array.length; i++) {
+    if (predicate(array[i])) {
+      array[writeIndex++] = array[i];
+    }
+  }
+  array.length = writeIndex;
+}
+```
+
+### 3. Array.map() for Transformations
+
+Problem: `map()` creates a new array.
+
+```ts
+// BAD: New array every frame
+const positions = enemies.map(e => e.worldPos);
+steering.separation(ctx, positions, radius);
+```
+
+Fix: Scratch array or inline iteration.
+
+```ts
+// GOOD: Reuse scratch array
+const positionsScratch: Vec2[] = [];
+
+function getPositions(enemies: readonly EnemyState[]): readonly Vec2[] {
+  positionsScratch.length = 0;
+  for (const e of enemies) {
+    positionsScratch.push(e.worldPos);
+  }
+  return positionsScratch;
+}
+```
+
+### 4. Filter + Map Chains
+
+Problem: Double allocation.
+
+```ts
+// BAD: Two new arrays
+const activePositions = enemies
+  .filter(e => e.active)
+  .map(e => e.worldPos);
+```
+
+Fix: Single-pass with scratch array.
+
+```ts
+// GOOD: Single pass, zero allocation
+const scratch: Vec2[] = [];
+function getActivePositions(enemies: readonly EnemyState[]): readonly Vec2[] {
+  scratch.length = 0;
+  for (const e of enemies) {
+    if (e.active) scratch.push(e.worldPos);
+  }
+  return scratch;
+}
+```
+
+### 5. Returning New Arrays from Utilities
+
+Problem: Helper functions that return new arrays per call.
+
+```ts
+// BAD: New array per entity per frame
+function getWrappedPositions(pos: Vec2): Vec2[] {
+  const positions = [pos];
+  // ... add wrapped positions
+  return positions;
+}
+```
+
+Fix: Module-level scratch with readonly return.
+
+```ts
+// GOOD: Reusable scratch buffer
+const scratchPositions: Vec2[] = [];
+
+function getWrappedPositions(pos: Vec2): readonly Vec2[] {
+  scratchPositions.length = 0;
+  scratchPositions.push(pos);
+  // ... add wrapped positions
+  return scratchPositions;
+}
+```
+
+The readonly return type signals to callers: "consume immediately, do not store."
+
+### 6. O(n²) Proximity Queries
+
+Problem: Checking every entity against every other entity.
+
+```ts
+// BAD: O(n²) - checks all enemies for each enemy
+for (const enemy of enemies) {
+  const nearby = enemies.filter(e =>
+    e !== enemy && distance(e.pos, enemy.pos) < radius
+  );
+}
+```
+
+Fix: Spatial hash grid for O(n) build + O(1) queries.
+
+```ts
+// GOOD: Build grid once, query many times
+const grid = new Map<string, Entity[]>();
+const CELL_SIZE = 100;
+
+function buildGrid(entities: readonly Entity[]): void {
+  grid.clear();
+  for (const e of entities) {
+    const key = `${Math.floor(e.pos.x / CELL_SIZE)},${Math.floor(e.pos.y / CELL_SIZE)}`;
+    if (!grid.has(key)) grid.set(key, []);
+    grid.get(key)!.push(e);
+  }
+}
+
+function queryNearby(pos: Vec2, radius: number): readonly Entity[] {
+  scratch.length = 0;
+  const cx = Math.floor(pos.x / CELL_SIZE);
+  const cy = Math.floor(pos.y / CELL_SIZE);
+  // Check 3x3 cells
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = -1; dy <= 1; dy++) {
+      const cell = grid.get(`${cx + dx},${cy + dy}`);
+      if (cell) {
+        for (const e of cell) {
+          if (distance(e.pos, pos) < radius) scratch.push(e);
+        }
+      }
+    }
+  }
+  return scratch;
+}
+```
+
+### 7. Object Creation in Loops
+
+Problem: Creating temporary objects inside loops.
+
+```ts
+// BAD: New object per iteration
+for (const enemy of enemies) {
+  const ctx = { position: enemy.pos, velocity: enemy.vel };
+  updateAI(ctx);
+}
+```
+
+Fix: Reuse a single context object.
+
+```ts
+// GOOD: Reuse context object
+const ctx = { position: { x: 0, y: 0 }, velocity: { x: 0, y: 0 } };
+
+for (const enemy of enemies) {
+  ctx.position.x = enemy.pos.x;
+  ctx.position.y = enemy.pos.y;
+  ctx.velocity.x = enemy.vel.x;
+  ctx.velocity.y = enemy.vel.y;
+  updateAI(ctx);
+}
+```
+
+## Architecture Patterns
+
+### Build Once, Query Many
+
+```ts
+// Per-frame setup phase
+buildSpatialGrid(entities);
+buildEnemyGrid(enemies);
+
+// Per-entity query phase (many times)
+for (const entity of entities) {
+  const nearby = queryNearby(entity.pos, RADIUS);
+  // process nearby...
+}
+```
+
+### Readonly Signals Transience
+
+When a function returns a readonly array, it communicates:
+
+- The array is a scratch buffer
+- Caller must consume immediately
+- Do not store the reference
+- Contents will change on next call
+
+### Object Pooling for Frequent Create/Destroy
+
+For entities created/destroyed frequently (particles, projectiles):
+
+```ts
+class Pool<T> {
+  private available: T[] = [];
+
+  acquire(factory: () => T): T {
+    return this.available.pop() ?? factory();
+  }
+
+  release(item: T): void {
+    this.available.push(item);
+  }
+}
+```
+
+### Deferred Destruction
+
+Removing from a collection while iterating it is the most common source of skipped-entity bugs, and the naive fix — copying the collection every frame — is an allocation in the hot path. Mark, then sweep once.
+
+```ts
+// BAD - mutates during iteration; silently skips the following element
+for (const e of world.asteroids) {
+  if (e.dead) world.asteroids.delete(e);
+}
+
+// GOOD - mark during systems, sweep once after all of them have run
+world.destroy(e);   // sets a flag, pushes to a reused pending array
+// ...all systems run...
+world.flush();      // single pass; clears pending without reallocating
+```
+
+### Viewport Culling
+
+When the world is larger than the screen, per-entity render work for off-screen entities is pure waste. Set `visible = false` rather than skipping the update — most renderers then discard the object before it reaches the GPU.
+
+```ts
+function inViewport(x: number, y: number, r: number, vp: Rectangle): boolean {
+  return x + r > vp.x && x - r < vp.x + vp.width &&
+         y + r > vp.y && y - r < vp.y + vp.height;
+}
+```
+
+- Include the entity radius in the bounds test, or sprites pop at the edge.
+- For wraparound worlds, test every wrapped position, not just the canonical one.
+- Cull rendering, not simulation. An entity culled out of the sim behaves differently depending on where the camera is, which reads as a bug and is nearly impossible to reproduce deliberately.
+
+## Performance as Design Constraint
+
+Performance isn't just an engineering concern — it constrains design decisions. Feed these constraints back into design early:
+
+| Performance Constraint | Design Implication |
+|---|---|
+| Entity count cap (e.g., 500 at 60fps) | Limits enemy density, particle counts, projectile counts — affects encounter design |
+| Spatial hash cell size | Determines minimum meaningful distance between entities — affects spacing design |
+| Collision check budget | Limits simultaneous interacting entities — affects group combat design |
+| Draw call budget | Limits visual complexity per frame — affects VFX and juice design |
+| Memory budget | Limits world size and asset variety — affects content scope |
+
+Design rule: Establish performance budgets BEFORE designing encounters, particle effects, or entity populations. A design that requires 2000 entities at 60fps on a budget that supports 500 is not a performance problem — it's a design problem.
+
+## Checklist for Hot Path Code
+
+Before committing changes to per-frame code:
+
+- [ ] No spread operators (`[...array]`) on arrays that don't change
+- [ ] No `filter()` / `map()` / `reduce()` creating new arrays
+- [ ] No object literals (`{}`) or array literals (`[]`) inside loops
+- [ ] No closures (arrow functions) created per frame — use methods or module functions
+- [ ] Proximity queries use spatial partitioning if > 50 entities
+- [ ] Scratch arrays used for temporary results
+- [ ] Return types are readonly for scratch buffers
+- [ ] Context objects are reused, not recreated

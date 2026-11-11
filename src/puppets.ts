@@ -39,6 +39,9 @@ const TWIRL_ARMS = 0.55;
 // Speed given to the head and waist springs on landing a hop, so they bob once
 const LAND_NOD = 2.5;
 const LAND_BOW = 2;
+// Depth (towards the camera) eases to where main.ts wants it. Critically damped, so it never overshoots into the other puppet
+const DEPTH_HZ = 3;
+const DEPTH_DAMPING = 1;
 
 export const STEP_SECONDS = 1 / 120;
 // The stage's front layer starts at y 1644. Up here the front of the hem and its bells stay clear of it.
@@ -157,6 +160,7 @@ export class Puppet {
   bow = 0;
   bowLag = 0;
   tilt = 0;
+  z = 0;      // depth towards the camera, eased by setDepth(): when the two pass, the lady is in front and the man behind
 
   private links: Link[] = [];
   private ropes: Rope[] = [];
@@ -178,6 +182,7 @@ export class Puppet {
   private bowSpring: Spring = { x: 0, v: 0 };
   private bowLagSpring: Spring = { x: 0, v: 0 };
   private tiltSpring: Spring = { x: 0, v: 0 };
+  private zSpring: Spring = { x: 0, v: 0 };
 
   constructor(spec: PuppetSpec, homeX: number) {
     this.spec = spec;
@@ -266,6 +271,11 @@ export class Puppet {
     this.bow = clamp(springTo(this.bowSpring, 1 - pose.waist, BEND_HZ, bowDamping, dt), -0.15, 1.1);
     this.bowLag = springTo(this.bowLagSpring, this.bow, BOW_LAG_HZ, BOW_LAG_DAMPING, dt);
     this.tilt = clamp(springTo(this.tiltSpring, pose.tilt ?? 0, TILT_HZ, TILT_DAMPING, dt), -1.2, 1.2);
+  }
+
+  // Eases the depth towards `target`. main.ts sets it so two puppets' bodies and hands never meet (see depthGap in control.ts)
+  setDepth(target: number, dt: number): void {
+    this.z = springTo(this.zSpring, target, DEPTH_HZ, DEPTH_DAMPING, dt);
   }
 
   // True while a hop is in the air, so the groove doesn't bounce on top of it

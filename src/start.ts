@@ -14,7 +14,7 @@ const HEAD_ICON = handIcon('pinky');
 const WAIST_ICON = handIcon('ring');
 const ARM_ICON = handIcon('index');
 const OTHER_ARM_ICON = handIcon('middle');
-const JUMP_ICON = handIcon('thumb');
+const JUMP_ICON = handIcon('jump');
 const SPIN_ICON = handIcon('pinch');
 
 // The overlay sits over the blurred puppet stage; Play starts a 60 second session

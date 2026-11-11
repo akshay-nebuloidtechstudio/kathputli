@@ -1,4 +1,5 @@
-import type { NormalizedLandmark } from '@mediapipe/tasks-vision';
+import type { FaceDetector as FaceDetectorModel, NormalizedLandmark } from '@mediapipe/tasks-vision';
+import { Owner } from './owner';
 import { NO_GPU } from './gpu';
 import { PoseSmoother } from './smooth';
 
@@ -18,8 +19,34 @@ export const FINGER_COLOR: Record<Finger, string> = {
   thumb: '#ff7fae', index: '#efe4cc', middle: '#f4a81d', ring: '#7fd9c4', pinky: '#ff7fae',
 };
 
-const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
-const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+// The engine and the models are kept on the kiosk, in public/hand-tracking, so it runs without the internet. The
+// engine (wasm/) is part of the project, copied from @mediapipe/tasks-vision 0.10.14 (copy it again if the package
+// is upgraded); kiosk/start-kiosk.bat downloads the two models into models/. A file missing there loads from the internet.
+interface Source { local: string; remote: string; probe?: string; }
+const WASM: Source = {
+  local: '/hand-tracking/wasm',
+  remote: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm',
+  probe: '/hand-tracking/wasm/vision_wasm_internal.wasm',
+};
+const MODEL: Source = {
+  local: '/hand-tracking/models/hand_landmarker.task',
+  remote: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+};
+// Finds faces only to decide whose hands count (src/owner.ts). Nothing is saved, and no one is recognised.
+const FACE_MODEL: Source = {
+  local: '/hand-tracking/models/blaze_face_short_range.tflite',
+  remote: 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',
+};
+
+// The kiosk's own copy when the server has it, otherwise the internet one. A missing file comes back as the app's
+// page (the server's fallback), so an HTML answer counts as missing. The worker has its own copy of this.
+async function pick(source: Source): Promise<string> {
+  try {
+    const res = await fetch(source.probe ?? source.local, { method: 'HEAD', cache: 'no-store' });
+    if (res.ok && !(res.headers.get('content-type') ?? '').includes('text/html')) return source.local;
+  } catch { /* not there */ }
+  return source.remote;
+}
 
 const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 const TIPS: [Finger, number][] = [['thumb', 4], ['index', 8], ['middle', 12], ['ring', 16], ['pinky', 20]];
@@ -30,6 +57,11 @@ const DETECT_MS = NO_GPU ? 66 : 40;
 // How long to wait before asking for the camera, or loading the hand model, again after a failure
 const CAMERA_RETRY_MS = 2000;
 const MODEL_RETRY_MS = 5000;
+// Faces are read on every FACE_EVERY-th hand reading: they change slowly, and the hands never wait for them
+const FACE_EVERY = 4;
+// A face check that keeps breaking while in use is given up after this many reloads
+const FACE_RESTARTS = 5;
+const REPORT_MS = 30000;
 
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
@@ -63,13 +95,19 @@ async function openCamera(video: HTMLVideoElement): Promise<void> {
   }
 }
 
-type Detector = (video: HTMLVideoElement, now: number) => Promise<NormalizedLandmark[][]>;
+// A face box as shares of the frame (0 to 1), not mirrored
+interface FaceShare { x: number; y: number; w: number; h: number; }
+// One reading: the hands, and the latest faces (null while the face check isn't running)
+interface Detected { landmarks: NormalizedLandmark[][]; faces: FaceShare[] | null; }
+type Detector = (video: HTMLVideoElement, now: number) => Promise<Detected>;
 
 // Reading a frame takes longer than a display frame, so it happens in a worker and the stage keeps moving
 function startWorker(): Promise<Detector> {
   return new Promise((resolve, reject) => {
     const worker = new Worker('/hand-tracking/hand-worker.js');
-    let waiting: { done: (hands: NormalizedLandmark[][]) => void; fail: (err: unknown) => void } | null = null;
+    let waiting: { done: (d: Detected) => void; fail: (err: unknown) => void } | null = null;
+    // The latest faces, which come on their own message after each reading (null until the face check has run)
+    let lastFaces: FaceShare[] | null = null;
     // Set once the worker has died, even between frames. A terminated worker never answers, so every later
     // frame fails straight away instead of waiting for ever, and the caller can switch to the main thread.
     let dead: { err: unknown } | null = null;
@@ -84,10 +122,11 @@ function startWorker(): Promise<Detector> {
     worker.onerror = (e) => fail(e.message);
     worker.onmessage = ({ data }) => {
       if (data.type === 'failed') fail(data.message);
+      else if (data.type === 'faces') lastFaces = data.faces;
       else if (data.type === 'hands') {
         const reply = waiting;
         waiting = null;
-        reply?.done(data.landmarks);
+        reply?.done({ landmarks: data.landmarks, faces: lastFaces });
       } else resolve(async (video, now) => {
         const frame = await createImageBitmap(video);
         if (dead) {
@@ -100,16 +139,17 @@ function startWorker(): Promise<Detector> {
         });
       });
     };
-    worker.postMessage({ type: 'init', wasm: WASM, model: MODEL, cpuOnly: NO_GPU });
+    worker.postMessage({ type: 'init', wasm: WASM, model: MODEL, face: FACE_MODEL, cpuOnly: NO_GPU, retry: MODEL_RETRY_MS });
   });
 }
 
 // The fallback if the worker can't run: works the same, but holds up the stage while it reads a frame
 async function startMainThread(): Promise<Detector> {
-  const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
-  const vision = await FilesetResolver.forVisionTasks(WASM);
+  const { FilesetResolver, HandLandmarker, FaceDetector } = await import('@mediapipe/tasks-vision');
+  const vision = await FilesetResolver.forVisionTasks(await pick(WASM));
+  const modelPath = await pick(MODEL);
   const options = (delegate: 'GPU' | 'CPU') => ({
-    baseOptions: { modelAssetPath: MODEL, delegate },
+    baseOptions: { modelAssetPath: modelPath, delegate },
     runningMode: 'VIDEO' as const,
     numHands: 2,
   });
@@ -117,7 +157,59 @@ async function startMainThread(): Promise<Detector> {
     ? HandLandmarker.createFromOptions(vision, options('CPU'))
     : HandLandmarker.createFromOptions(vision, options('GPU'))
       .catch(() => HandLandmarker.createFromOptions(vision, options('CPU'))));
-  return async (video, now) => landmarker.detectForVideo(video, now).landmarks;
+  // The face check loads in the background, so hands don't wait for it. Without it, nobody is shut out.
+  // As in the worker, it keeps trying until it loads, and only the first failure is logged.
+  let faceDetector: FaceDetectorModel | null = null;
+  let faceLoading = false;
+  let faceRestarts = 0;
+  const loadFace = async (): Promise<void> => {
+    if (faceLoading) return;
+    faceLoading = true;
+    for (let tries = 1; ; tries++) {
+      try {
+        faceDetector = await FaceDetector.createFromOptions(vision, {
+          baseOptions: { modelAssetPath: await pick(FACE_MODEL), delegate: 'CPU' },
+          runningMode: 'VIDEO',
+        });
+        if (tries > 1) console.info(`Face check ready after ${tries} tries`);
+        break;
+      } catch (err) {
+        if (tries === 1) console.warn(`Face check unavailable, hands work without it. Trying again every ${MODEL_RETRY_MS / 1000} s:`, err);
+      }
+      await wait(MODEL_RETRY_MS);
+    }
+    faceLoading = false;
+  };
+  void loadFace();
+  // As in the worker: the faces are read on every FACE_EVERY-th reading, and the last ones are kept in between
+  let readings = 0;
+  let lastFaces: FaceShare[] | null = null;
+  return async (video, now) => {
+    const landmarks = landmarker.detectForVideo(video, now).landmarks;
+    if (readings++ % FACE_EVERY === 0) {
+      lastFaces = null;
+      const detector = faceDetector;
+      if (detector) {
+        try {
+          lastFaces = detector.detectForVideo(video, now).detections.flatMap((d) => {
+            const b = d.boundingBox;
+            return b ? [{ x: b.originX / video.videoWidth, y: b.originY / video.videoHeight, w: b.width / video.videoWidth, h: b.height / video.videoHeight }] : [];
+          });
+        } catch (err) {
+          // Closed and loaded again, up to FACE_RESTARTS times; the hands carry on without it meanwhile
+          faceDetector = null;
+          try { detector.close(); } catch { /* already broken */ }
+          if (++faceRestarts <= FACE_RESTARTS) {
+            console.warn('Face check stopped, hands carry on without it. Loading it again:', err);
+            setTimeout(() => void loadFace(), MODEL_RETRY_MS);
+          } else {
+            console.warn('Face check keeps stopping, hands carry on without it from now on:', err);
+          }
+        }
+      }
+    }
+    return { landmarks, faces: lastFaces };
+  };
 }
 
 const clamp01 =(v: number): number => Math.max(0, Math.min(1, v));
@@ -217,6 +309,23 @@ export class HandTracker {
     const smoothers: Record<Side, PoseSmoother> = { left: new PoseSmoother(), right: new PoseSmoother() };
     const lastX = { ...SIDE_START };
     const lastSeen: Record<Side, number> = { left: -Infinity, right: -Infinity };
+    const owner = new Owner();
+    // Every 30 s, the average time from asking for a reading to getting it: the lag before smoothing, shown in the console
+    let timedCount = 0;
+    let timedMs = 0;
+    let reportAt = -Infinity;
+    const timed = (sent: number): void => {
+      const t = performance.now();
+      timedCount++;
+      timedMs += t - sent;
+      if (reportAt === -Infinity) reportAt = t + REPORT_MS;
+      if (t >= reportAt) {
+        console.info(`Hand readings: ${timedCount} in ${REPORT_MS / 1000} s, ${(timedMs / timedCount).toFixed(0)} ms each on average`);
+        timedCount = 0;
+        timedMs = 0;
+        reportAt = t + REPORT_MS;
+      }
+    };
 
     const tick = (now: number): void => {
       requestAnimationFrame(tick);
@@ -229,8 +338,9 @@ export class HandTracker {
       lastTime = video.currentTime;
       lastDetect = now;
       busy = true;
+      const sent = performance.now();
       detect(video, now)
-        .then((landmarks) => read(landmarks, showing), (err: unknown) => {
+        .then((detected) => { timed(sent); read(detected, showing); }, (err: unknown) => {
           // The main thread takes over from a failed worker once. Errors after that are only logged
           // (re-creating the landmarker on every error would leak it).
           if (onMainThread) throw err;
@@ -243,17 +353,21 @@ export class HandTracker {
         .finally(() => { busy = false; });
     };
 
-    const read = (landmarks: NormalizedLandmark[][], showing: boolean): void => {
+    const read = (detected: Detected, showing: boolean): void => {
       const aspect = video.videoWidth / video.videoHeight;
-      const closest = landmarks
-        .map((lm) => ({ lm, pose: toPose(lm, aspect) }))
+      const time = performance.now();
+      // Only the owner's hands count (src/owner.ts). The face boxes are mirrored, as the palms are.
+      const candidates = detected.landmarks.map((lm) => ({ lm, pose: toPose(lm, aspect) }));
+      const faces = detected.faces?.map((b) => ({ cx: 1 - (b.x + b.w / 2), cy: b.y + b.h / 2, size: b.w, h: b.h })) ?? null;
+      const allowed = owner.update(time, faces, candidates.map((c) => ({ cx: c.pose.cx, cy: c.pose.cy })));
+      const closest = candidates
+        .filter((_, i) => allowed[i])
         .sort((a, b) => b.pose.size - a.pose.size)
         .slice(0, 2);
       if (closest.length === 2) {
         const [a, b] = [closest[0].pose, closest[1].pose];
         if (Math.hypot((a.cx - b.cx) * aspect, a.cy - b.cy) < a.size * SAME_HAND) closest.pop();
       }
-      const time = performance.now();
       for (const side of ['left', 'right'] as Side[]) {
         if (time - lastSeen[side] > SIDE_FORGET_MS) lastX[side] = SIDE_START[side];
       }

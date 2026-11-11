@@ -11,7 +11,7 @@ import { startMusicOnFirstGesture, unlockAudio, playTik } from './audio';
 import { setupExit } from './exit';
 import { setKey } from './i18n';
 import { createHowToPlay } from './howto';
-import { HAND_X, PINCH_OPEN, SLACK, MotionMeter, handMotion, handToPose, isSpinPinch, restPose } from './control';
+import { HAND_X, PINCH_OPEN, SLACK, MotionMeter, depthGap, handMotion, handToPose, isSpinPinch, restPose } from './control';
 import { BEAT_HZ_CALM, BEAT_HZ_WILD, PHRASE_BEATS, finaleAt, grooveAt, type Groove } from './dance';
 
 // A lost hand holds its pose this long. After that, in a session, the puppet stands at home.
@@ -25,8 +25,10 @@ const HINT_AFTER_MS = 1500;
 const TIK_STEP = 0.15;
 const TIK_GAP_MS = 180;
 const TIK_DECAY = 4;
-// How quickly the strings follow: a tracked hand, the circle dance, a puppet standing by itself, the groove
-const FOLLOW_LIVE = 8;
+// How quickly the strings follow: a tracked hand, the circle dance, a puppet standing by itself, the groove.
+// FOLLOW_LIVE was 8: the hand is already smoothed in src/smooth.ts, so this only needs to hide the steps between
+// hand readings (~50 ms apart). 16 cuts about 60 ms of lag. Set it back to 8 if the puppets look jerky while moving.
+const FOLLOW_LIVE = 16;
 const FOLLOW_CIRCLE = 25;
 const FOLLOW_IDLE = 10;
 const FOLLOW_GROOVE = 14;
@@ -64,7 +66,7 @@ interface Session {
 
 interface Rig {
   puppet: Puppet;
-  rangeX: [number, number];   // keeps each puppet on its own half of the stage
+  rangeX: [number, number];   // keeps each puppet on the stage; the two ranges overlap so the puppets can cross
   handX: [number, number];    // the stretch of the camera picture that moves the puppet across rangeX
   dir: -1 | 1;                // -1 for the man on the left, 1 for the lady on the right: the groove mirrors between them
   hand: HandPose | null;
@@ -253,8 +255,8 @@ async function main(): Promise<void> {
     scratch: { cx: 0, cy: 0, armLeft: 0, armRight: 0, head: 1, waist: 1, tilt: 0 },
   });
   const rigs: Record<Side, Rig> = {
-    left: makeRig(man, [460, 710], HAND_X.left, -1),
-    right: makeRig(lady, [890, 1140], HAND_X.right, 1),
+    left: makeRig(man, [460, 960], HAND_X.left, -1),
+    right: makeRig(lady, [640, 1140], HAND_X.right, 1),
   };
   // A new session (or the end of one) starts the groove from a still hand, at the top of its phrase
   const resetGroove = (): void => {
@@ -381,6 +383,10 @@ async function main(): Promise<void> {
     const onBeat = beat !== before ? beat : null;
     const liveLeft = updateRig(rigs.left, now, dt, inSession, onBeat);
     const liveRight = updateRig(rigs.right, now, dt, inSession, onBeat);
+    // Bodies and hands never meet: where the two overlap across the stage, the lady steps forward and the man back
+    const gap = depthGap(man.joints.waist.x, lady.joints.waist.x);
+    man.setDepth(-gap / 2, dt);
+    lady.setDepth(gap / 2, dt);
     liveHands.length = 0;
     if (liveLeft && rigs.left.hand) liveHands.push(rigs.left.hand);
     if (liveRight && rigs.right.hand) liveHands.push(rigs.right.hand);
