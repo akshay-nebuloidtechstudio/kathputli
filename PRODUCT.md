@@ -36,7 +36,7 @@ Open. The product's mechanism is clear (hand tracking drives two puppets on a sh
 
 ## Brand Commitments
 
-- Name: Kathputli (the spelling in the page title). The project folder and CLAUDE.md use "Katputli"; the user has not yet said which is the brand spelling for every surface. Open until confirmed.
+- Name: Kathputli (the spelling in the page title). The project folder and guide.md use "Katputli"; the user has not yet said which is the brand spelling for every surface. Open until confirmed.
 - Tone: playful and warm, traditional without being solemn. Keep the puppet stage as the centre of attention.
 
 ## Evidence on Hand
