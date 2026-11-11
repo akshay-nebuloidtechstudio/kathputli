@@ -173,6 +173,7 @@ export class Puppet {
   private jumpStart = -1;
   private jumpLift = 0;
   private jumpArms = 0;
+  private cut = false;   // strings cut by cutStrings(): the ropes stop pulling, so gravity takes the puppet
   // Reused by follow() every frame, so it doesn't build a new object each time
   private target = newAnchors();
   private sprung: Pose = { cx: 0, cy: 0, armLeft: 0, armRight: 0, head: 1, waist: 1 };
@@ -278,6 +279,11 @@ export class Puppet {
     this.z = springTo(this.zSpring, target, DEPTH_HZ, DEPTH_DAMPING, dt);
   }
 
+  // Cuts the strings (true): gravity takes the puppet while the floor still holds its body (see step()). false hangs it back up.
+  cutStrings(cut: boolean): void {
+    this.cut = cut;
+  }
+
   // True while a hop is in the air, so the groove doesn't bounce on top of it
   get jumping(): boolean {
     return this.jumpStart >= 0;
@@ -315,7 +321,7 @@ export class Puppet {
         const a = this.anchors[r.anchor];
         const p = J[r.joint];
         const d = dist(a, p);
-        if (d > r.len) {
+        if (!this.cut && d > r.len) {
           const s = r.len / d;
           p.x = a.x + (p.x - a.x) * s;
           p.y = a.y + (p.y - a.y) * s;

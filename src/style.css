@@ -81,6 +81,43 @@ body { display: flex; align-items: center; justify-content: center; }
 #stage { overflow: visible; }                /* lets the How-to-play cards sit with their outer end outside the stage; closed cards are hidden instead (see .howto-card) */
 :where(#stage > *) { font-size: 0.83cqw; }      /* default text size (16px on a 1920 screen) */
 
+/* Curtain (src/curtain.ts). The closed curtain is a box over the stage opening, between the puppets (the canvas) and the
+   front frame, so the arch and drapes of public/stage/front.png are in front of it. The box is the opening, measured from
+   the frame's alpha: 28cqw in from the left, 18.56cqw down, 44cqw wide and 29.81cqw tall (its top and sides tuck under the
+   frame). The two halves slide out of it when it opens. */
+.curtain {
+  position: absolute;
+  left: 28cqw;
+  top: 18.56cqw;
+  width: 44cqw;
+  height: 29.81cqw;
+  overflow: hidden;
+}
+/* Each half: red velvet folds, darker at the outer edge and at the middle seam */
+.curtain-half {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0) 16%, rgba(0, 0, 0, 0) 84%, rgba(0, 0, 0, 0.55)),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.38) 0, rgba(255, 170, 140, 0.12) 1.3cqw, rgba(0, 0, 0, 0) 2.9cqw),
+    #7a1a1f;
+}
+.curtain-left { left: 0; }
+.curtain-right { right: 0; }
+/* Everything goes black for the curtain. Above the header, the footer and the start screen (z-index 1001, 999, 1000). */
+.stage-cover {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1100;
+}
+/* The zoom on the curtain goes in on its middle (src/curtain.ts): 60% down, where the curtain's box is centred */
+#stage { transform-origin: 50% 60%; }
+
 /* 1% of the stage's height, for the staff exit box (it sits outside the stage) */
 :root { --sh: min(0.5625vw, 1vh); }
 

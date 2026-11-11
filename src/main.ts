@@ -1,5 +1,6 @@
 import './style.css';
 import { createStage } from './stage';
+import { createCurtain, wait } from './curtain';
 import { createStartScreen } from './start';
 import { createHeader } from './header';
 import { createFooter } from './footer';
@@ -19,6 +20,13 @@ const HAND_TIMEOUT_MS = 1000;
 const SESSION_SECONDS = 90;
 // The timer lights up for the last seconds of a session
 const ENDING_SECONDS = 10;
+// The end of a session: the puppets crumple for this long (their strings cut, see crumpleRig) before the curtain closes
+const CRUMPLE_MS = 1200;
+// How far the crumple bows the head and the waist (1 is upright, 0 is folded over)
+const CRUMPLE_HEAD = 0.7;
+const CRUMPLE_WAIST = 0.9;
+// Under the black at the end, the puppets get this long to hang back up before the start screen is shown
+const PUPPET_RISE_MS = 700;
 // In a session, the raise-your-hands hint shows once the camera has seen no hand for this long
 const HINT_AFTER_MS = 1500;
 // Wooden tik with hand movement: finger movement needed for one tik, the least gap between tiks, and how fast the build-up fades
@@ -140,6 +148,23 @@ function circlePose(rig: Rig, now: number): Pose {
   return out;
 }
 
+// The end of a session: the strings are cut (Puppet.cutStrings), so gravity takes the arms and head while the floor holds
+// the body. The head and waist bow over as `amount` goes from 0 to 1. No hand, no groove, no tiks.
+function crumpleRig(rig: Rig, now: number, dt: number, amount: number): void {
+  const { puppet } = rig;
+  const p = rig.scratch;
+  p.cx = puppet.home.x;
+  p.cy = puppet.home.y + SLACK;
+  p.armLeft = 0;
+  p.armRight = 0;
+  p.head = 1 - CRUMPLE_HEAD * amount;
+  p.waist = 1 - CRUMPLE_WAIST * amount;
+  p.tilt = 0;
+  puppet.follow(p, 1 - Math.exp(-dt * FOLLOW_IDLE), dt);
+  puppet.updateTwirl(now);
+  puppet.updateJump(now);
+}
+
 // `beat` is the whole beat that started this frame, or null
 function updateRig(rig: Rig, now: number, dt: number, inSession: boolean, beat: number | null): boolean {
   const { puppet } = rig;
@@ -236,6 +261,8 @@ async function main(): Promise<void> {
   const renderer = new PuppetRenderer();
   await Promise.all([renderer.add(man, 'man'), renderer.add(lady, 'lady')]);
   await createStage(stageRoot, renderer.canvas);
+  // Between the puppets and the front frame: the curtain for the start and end of a session (src/curtain.ts)
+  const curtain = createCurtain(stageRoot, renderer.canvas);
   // Header's right-hand slot: sound and language on the start screen, the countdown in a session
   const headerRight = createHeader(stageRoot);
 
@@ -299,33 +326,59 @@ async function main(): Promise<void> {
 
   // Only hands count while a session runs; once one person shows both hands, nobody else can take over
   let session: Session | null = null;
+  // True while the curtain moves (Play, and the end): Play and Back wait. `ending` makes the puppets crumple.
+  let busy = false;
+  let ending = false;
+  let endStart = 0;
 
-  function startSession(): void {
+  // Play: everything goes black and the curtain opens (src/curtain.ts). The 90 seconds start once it has.
+  async function startSession(): Promise<void> {
+    if (busy || session) return;
+    busy = true;
     unlockAudio();
+    startScreen.hide();
+    footer.setSession(true);
+    await curtain.opening();
     const now = performance.now();
     session = { startedAt: now, endsAt: now + SESSION_SECONDS * 1000, ownerSize: null };
     resetGroove();
-    startScreen.hide();
-    footer.setSession(true);
     showTimer(SESSION_SECONDS);
     timer.hidden = false;
+    busy = false;
   }
 
-  function endSession(): void {
+  // The end: the 90 seconds are up, or Back is pressed. The puppets let go of their strings and crumple, the view zooms
+  // in while the curtain closes, everything goes black, then the start screen comes back. Ignored while the curtain moves.
+  async function finishSession(): Promise<void> {
+    if (busy || !session) return;
+    busy = true;
     session = null;
+    ending = true;
+    endStart = performance.now();
     for (const rig of [rigs.left, rigs.right]) {
       rig.hand = null;
       rig.handTime = -Infinity;
     }
-    resetGroove();
+    man.cutStrings(true);
+    lady.cutStrings(true);
     coach.reset();
-    startScreen.show();
-    footer.setSession(false);
     timer.hidden = true;
     hint.hidden = true;
+    await wait(CRUMPLE_MS);
+    await curtain.closing();
+    ending = false;
+    man.cutStrings(false);
+    lady.cutStrings(false);
+    resetGroove();
+    startScreen.show();
+    footer.setSession(false);
+    // Under the black the strings take the weight again and the puppets hang back up
+    await wait(PUPPET_RISE_MS);
+    await curtain.reveal();
+    busy = false;
   }
 
-  const footer = createFooter(stageRoot, headerRight, endSession);
+  const footer = createFooter(stageRoot, headerRight, finishSession);
   const startScreen = createStartScreen(stageRoot, startSession);
 
   // Music should be playing already by the time someone reaches Play, not start only once they tap it.
@@ -368,7 +421,7 @@ async function main(): Promise<void> {
 
     if (session) {
       const left = Math.ceil((session.endsAt - now) / 1000);
-      if (left <= 0) endSession();
+      if (left <= 0) void finishSession();
       else showTimer(left);
     }
 
@@ -381,8 +434,17 @@ async function main(): Promise<void> {
     const beat = Math.floor(beats);
     if (inSession && wild < 0.02 && beat - phraseFrom >= 4) phraseFrom = beat - ((beat - phraseFrom) % 4);
     const onBeat = beat !== before ? beat : null;
-    const liveLeft = updateRig(rigs.left, now, dt, inSession, onBeat);
-    const liveRight = updateRig(rigs.right, now, dt, inSession, onBeat);
+    // At the end the puppets crumple (see crumpleRig) instead of dancing, and their hands are not live
+    let liveLeft = false;
+    let liveRight = false;
+    if (ending) {
+      const crumple = smooth01(clamp((now - endStart) / CRUMPLE_MS, 0, 1));
+      crumpleRig(rigs.left, now, dt, crumple);
+      crumpleRig(rigs.right, now, dt, crumple);
+    } else {
+      liveLeft = updateRig(rigs.left, now, dt, inSession, onBeat);
+      liveRight = updateRig(rigs.right, now, dt, inSession, onBeat);
+    }
     // Bodies and hands never meet: where the two overlap across the stage, the lady steps forward and the man back
     const gap = depthGap(man.joints.waist.x, lady.joints.waist.x);
     man.setDepth(-gap / 2, dt);

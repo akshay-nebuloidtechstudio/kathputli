@@ -21,6 +21,22 @@ for (const [name, spec, homeX] of [['man', MAN, 580], ['lady', LADY, 1020]]) {
     assert.ok(Math.abs(p.joints.waist.y - (FLOOR_Y - spec.hemY)) < 2, `waist at ${p.joints.waist.y}`);
   });
 
+  // The end of a session: cut strings let the raised arms fall, the floor still holds the hem, and the arms hang up again
+  test(`${name}: cut strings let the arms fall, and the arms hang back up when the strings are reattached`, () => {
+    const p = new Puppet(spec, homeX);
+    const pose = { cx: homeX, cy: p.home.y + 18, armLeft: 0.6, armRight: 0.6, head: 1, waist: 1 };
+    run(p, pose, 2, 0.12);
+    const raised = p.joints.lh.y;
+    p.cutStrings(true);
+    run(p, pose, 1.5, 0.12);
+    assert.ok(finite(p));
+    assert.ok(p.joints.lh.y > raised + 20, `hand fell from ${raised} to ${p.joints.lh.y}`);
+    assert.ok(Math.abs(p.joints.waist.y - (FLOOR_Y - spec.hemY)) < 2, `waist at ${p.joints.waist.y}`);
+    p.cutStrings(false);
+    run(p, pose, 2, 0.12);
+    assert.ok(Math.abs(p.joints.lh.y - raised) < 30, `hand back at ${p.joints.lh.y}, was ${raised}`);
+  });
+
   // The worst the app can do: strings jumping between rest and the highest lift the hand mapping reaches,
   // arms flung up, a hop on top, followed at the fastest rate main.ts uses (the circle dance, 25/s),
   // at 60 fps and at the slowest frame the loop allows (dt is clamped to 0.05 s, so 20 fps).
