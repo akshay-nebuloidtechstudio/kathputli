@@ -2,7 +2,9 @@ import type { HandPose } from './hands';
 
 // A hand held still gets heavy smoothing, so camera shake never reaches the puppet.
 // A hand moving fast gets little, so the puppet doesn't lag behind it.
-const POSITION = { minCutoff: 0.8, beta: 5 };
+// minCutoff sets the shake guard for a still hand. beta sets how fast the smoothing lets go once the hand moves:
+// it was 5, and 8 cuts the lag on slow moves without touching a still hand. Set it back to 5 if moving hands look shaky.
+const POSITION = { minCutoff: 0.8, beta: 8 };
 const FINGER = { minCutoff: 1.5, beta: 1.5 };
 const SPEED_CUTOFF = 1;
 // After this long without a reading the hand starts fresh, instead of smoothing from where it was

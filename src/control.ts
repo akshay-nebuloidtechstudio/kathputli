@@ -5,9 +5,9 @@ import type { Pose } from './puppets';
 
 type Point = { x: number; y: number };
 
-// Each puppet crosses its whole stage range while the palm crosses 40% of the camera picture,
-// so a hand near the middle of its own half puts the puppet near home
-export const HAND_X: Record<Side, [number, number]> = { left: [0.1, 0.5], right: [0.5, 0.9] };
+// Each puppet crosses its whole stage range while the palm crosses 80% of the camera picture (10% to 90%), so a palm
+// at 30% (man) or 70% (lady) puts that puppet near home. Both use the whole picture, so when the palms cross, the puppets cross too.
+export const HAND_X: Record<Side, [number, number]> = { left: [0.1, 0.9], right: [0.1, 0.9] };
 // The puppet stands at any normal hand height and only lifts once the palm is above this (0 is the top of the picture)
 export const LIFT_FROM = 0.3;
 // The most a raised palm pulls the strings up. The first SLACK of it only takes up the slack the puppet stands with,
@@ -50,6 +50,21 @@ export function handToPose(hand: HandPose, home: Point, rangeX: [number, number]
 // In a session a puppet whose hand is gone stands at home, the same as an open hand at a normal height
 export function restPose(home: Point): Pose {
   return { cx: home.x, cy: home.y + SLACK, armLeft: 0, armRight: 0, head: 1, waist: 1 };
+}
+
+// How far each puppet's body and hands reach across the floor from its middle (stage units), for depthGap().
+// Man: the hands reach about 180 out on their ropes, body and arms a little more. Lady: about 167 out, hem radius 162.
+export const MAN_REACH = 185;
+export const LADY_REACH = 175;
+
+// How far apart in depth (z, towards the camera) the two puppets must stand so their bodies and hands never meet.
+// Each is a disc on the floor (x across, z towards the camera). Where the discs overlap in x, they step apart in depth
+// until the discs just touch; main.ts gives the lady half the gap in front and the man half behind. 0 when they are clear.
+export function depthGap(manX: number, ladyX: number): number {
+  const reach = MAN_REACH + LADY_REACH;
+  const dx = Math.abs(ladyX - manX);
+  if (dx >= reach) return 0;
+  return Math.sqrt(reach * reach - dx * dx);
 }
 
 // How hard a hand is moving, which decides how much of the groove (src/dance.ts) the puppet dances.

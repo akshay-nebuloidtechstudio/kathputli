@@ -813,7 +813,7 @@ class PuppetView {
     // Bowing also sinks the puppet a little, like a curtsy
     const waistY = waist.y + Math.max(puppet.bow, 0) * BOW_DIP * puppet.spec.hemY;
 
-    this.root.position.set(waist.x, -waistY, 0);
+    this.root.position.set(waist.x, -waistY, puppet.z);
     this.root.rotation.y = puppet.facing + puppet.yaw;
 
     const lean = Math.atan2(neck.x - waist.x, waist.y - neck.y);
@@ -921,7 +921,7 @@ class PuppetView {
 
     const lift = clamp((FLOOR_Y - puppet.spec.hemY - waist.y) / 500, 0, 1);
     const size = puppet.spec.hemRadius * (1 + 0.3 * flare) * (1 + lift * 0.4);
-    this.shadow.position.set(puppet.hemX, -FLOOR_Y, 0);
+    this.shadow.position.set(puppet.hemX, -FLOOR_Y, puppet.z);
     this.shadow.scale.set(size * 1.1, size * 0.9, 1);
     (this.shadow.material as THREE.MeshBasicMaterial).opacity = 0.35 * (1 - lift * 0.7);
   }

@@ -19,6 +19,14 @@ rem closed instead of the kiosk) would block the port or swallow the new browser
 call :stopserver
 call :closekiosk
 
+rem Keeps the hand and face models on this PC, so the kiosk doesn't need the internet to start.
+rem Only missing ones are downloaded, before the build so they go into dist. With no internet it
+rem carries on, and the app loads them online instead (src/hands.ts tries the local copy first).
+set MODELS=public\hand-tracking\models
+if not exist "%MODELS%" mkdir "%MODELS%"
+call :getmodel hand_landmarker.task https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+call :getmodel blaze_face_short_range.tflite https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite
+
 rem Always rebuild, so the kiosk never shows an old copy of the app. If the build fails, the last good build is used.
 echo Building...
 call npx vite build
@@ -96,6 +104,19 @@ exit /b 0
 rem Closes any browser still running on the kiosk profile (only that profile, never the normal browser)
 :closekiosk
 powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(chrome|brave|msedge)\.exe$' -and $_.CommandLine -like '*KatputliKiosk*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+exit /b 0
+
+rem Downloads model %1 from %2 into %MODELS% if it isn't there yet. A half download (.part) is never used.
+:getmodel
+if exist "%MODELS%\%~1" exit /b 0
+echo Downloading %~1...
+curl -fsSL -m 180 -o "%MODELS%\%~1.part" "%~2"
+if errorlevel 1 (
+  del "%MODELS%\%~1.part" 2>nul
+  echo Could not download %~1, the app will load it from the internet.
+  exit /b 0
+)
+move /y "%MODELS%\%~1.part" "%MODELS%\%~1" >nul
 exit /b 0
 
 rem Waits N seconds. ping instead of timeout, because timeout quits at once when there is no keyboard input.

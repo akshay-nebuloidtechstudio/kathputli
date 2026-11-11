@@ -5,9 +5,9 @@ import { HAND_X, LIFT_FROM, MAX_LIFT, SLACK, FOLD_AT, STRAIGHT_AT, MotionMeter, 
 import { MAX_JUMP } from '../src/puppets.ts';
 
 const MAN_HOME = { x: 580, y: 1000 };
-const MAN_RANGE = [460, 710];
+const MAN_RANGE = [460, 960];
 const LADY_HOME = { x: 1020, y: 1000 };
-const LADY_RANGE = [890, 1140];
+const LADY_RANGE = [640, 1140];
 
 const hand = (over = {}) => ({
   cx: 0.3, cy: 0.5, pinch: 1, size: 0.2, ...over,
@@ -15,7 +15,7 @@ const hand = (over = {}) => ({
 });
 const man = (h) => handToPose(h, MAN_HOME, MAN_RANGE, HAND_X.left);
 
-test('a palm near the middle of its half puts each puppet near home', () => {
+test('a palm at a quarter and at three quarters of the picture puts each puppet near home', () => {
   // The old mapping pinned both puppets at the outer end of their range here
   assert.ok(Math.abs(man(hand({ cx: 0.25 })).cx - MAN_HOME.x) < 40);
   const lady = handToPose(hand({ cx: 0.75 }), LADY_HOME, LADY_RANGE, HAND_X.right);
@@ -24,8 +24,15 @@ test('a palm near the middle of its half puts each puppet near home', () => {
 
 test('the puppet reaches both ends of its range and never leaves it', () => {
   assert.equal(man(hand({ cx: 0 })).cx, 460);
-  assert.equal(man(hand({ cx: HAND_X.left[1] })).cx, 710);
-  assert.equal(man(hand({ cx: 1 })).cx, 710);
+  assert.equal(man(hand({ cx: HAND_X.left[1] })).cx, 960);
+  assert.equal(man(hand({ cx: 1 })).cx, 960);
+});
+
+test('crossed palms cross the puppets: the man follows the palm now on the right, past the lady', () => {
+  // Of two hands, the one on the left of the picture is the man's. When the palms swap sides he takes the other one.
+  const manNow = man(hand({ cx: 0.7 })).cx;
+  const ladyNow = handToPose(hand({ cx: 0.3 }), LADY_HOME, LADY_RANGE, HAND_X.right).cx;
+  assert.ok(manNow > ladyNow, `man ${manNow} should be right of lady ${ladyNow}`);
 });
 
 test('a hand at any normal height leaves the puppet standing', () => {
