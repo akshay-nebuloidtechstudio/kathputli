@@ -804,7 +804,7 @@ class PuppetView {
     return skirtZ + (ARM_CHEST_Z + ARM_CROSS_Z * across - skirtZ) * chest;
   }
 
-  // Runs every frame for each puppet: no closures, tuples or arrays are made here (see .claude/skills/game-perf)
+  // Runs every frame for each puppet: no closures, tuples or arrays are made here (see .developer/skills/game-perf)
   update(): void {
     const { puppet, look } = this;
     const J = puppet.joints;
