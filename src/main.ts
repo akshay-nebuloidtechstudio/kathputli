@@ -335,16 +335,25 @@ async function main(): Promise<void> {
   async function startSession(): Promise<void> {
     if (busy || session) return;
     busy = true;
-    unlockAudio();
-    startScreen.hide();
-    footer.setSession(true);
-    await curtain.opening();
-    const now = performance.now();
-    session = { startedAt: now, endsAt: now + SESSION_SECONDS * 1000, ownerSize: null };
-    resetGroove();
-    showTimer(SESSION_SECONDS);
-    timer.hidden = false;
-    busy = false;
+    try {
+      unlockAudio();
+      startScreen.hide();
+      footer.setSession(true);
+      await curtain.opening();
+      const now = performance.now();
+      session = { startedAt: now, endsAt: now + SESSION_SECONDS * 1000, ownerSize: null };
+      resetGroove();
+      showTimer(SESSION_SECONDS);
+      timer.hidden = false;
+    } catch (err) {
+      // If the curtain fails, put the stage back so Play still works
+      console.error('Curtain failed to open:', err);
+      curtain.reset();
+      startScreen.show();
+      footer.setSession(false);
+    } finally {
+      busy = false;
+    }
   }
 
   // The end: the 90 seconds are up, or Back is pressed. The puppets let go of their strings and crumple, the view zooms
@@ -352,30 +361,43 @@ async function main(): Promise<void> {
   async function finishSession(): Promise<void> {
     if (busy || !session) return;
     busy = true;
-    session = null;
-    ending = true;
-    endStart = performance.now();
-    for (const rig of [rigs.left, rigs.right]) {
-      rig.hand = null;
-      rig.handTime = -Infinity;
+    try {
+      session = null;
+      ending = true;
+      endStart = performance.now();
+      for (const rig of [rigs.left, rigs.right]) {
+        rig.hand = null;
+        rig.handTime = -Infinity;
+      }
+      man.cutStrings(true);
+      lady.cutStrings(true);
+      coach.reset();
+      timer.hidden = true;
+      hint.hidden = true;
+      await wait(CRUMPLE_MS);
+      await curtain.closing();
+      ending = false;
+      man.cutStrings(false);
+      lady.cutStrings(false);
+      resetGroove();
+      startScreen.show();
+      footer.setSession(false);
+      // Under the black the strings take the weight again and the puppets hang back up
+      await wait(PUPPET_RISE_MS);
+      await curtain.reveal();
+    } catch (err) {
+      // If the curtain fails, put everything back so the start screen and Play work again
+      console.error('Ending the session failed:', err);
+      curtain.reset();
+      resetGroove();
+      startScreen.show();
+      footer.setSession(false);
+    } finally {
+      ending = false;
+      man.cutStrings(false);
+      lady.cutStrings(false);
+      busy = false;
     }
-    man.cutStrings(true);
-    lady.cutStrings(true);
-    coach.reset();
-    timer.hidden = true;
-    hint.hidden = true;
-    await wait(CRUMPLE_MS);
-    await curtain.closing();
-    ending = false;
-    man.cutStrings(false);
-    lady.cutStrings(false);
-    resetGroove();
-    startScreen.show();
-    footer.setSession(false);
-    // Under the black the strings take the weight again and the puppets hang back up
-    await wait(PUPPET_RISE_MS);
-    await curtain.reveal();
-    busy = false;
   }
 
   const footer = createFooter(stageRoot, headerRight, finishSession);

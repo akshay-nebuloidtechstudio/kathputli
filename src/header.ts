@@ -22,13 +22,16 @@ export function createHeader(stage: HTMLElement): HTMLElement {
 
   const title = document.createElement('div');
   title.className = 'header-title';
+  const digital = document.createElement('span');
+  digital.className = 'header-title-digital';
+  digital.textContent = 'Digital';
   const main = document.createElement('h1');
   main.className = 'header-title-main';
   setKey(main, 'start.title');
   const tagline = document.createElement('div');
   tagline.className = 'header-tagline';
   setKey(tagline, 'start.tagline');
-  title.append(main, tagline);
+  title.append(digital, main, tagline);
 
   const right = document.createElement('div');
   right.className = 'header-right';

@@ -1,16 +1,28 @@
 // Textures painted in code for the 3D puppets. Faces use the pixel space of the reference art.
 
 const TAU = Math.PI * 2;
-const GOLD = '#e0a526';
+// Colours from the "Kathputli Models – Complete Blueprint" colour guide
+// Jewellery and borders
+const GOLD = '#d4af37';
 const GOLD_DARK = '#a8741a';
-const KOHL = '#17100e';
-const SKIN = '#f3c588';
-const SKIN_EDGE = '#c98f52';
-const LIPS = '#c8142c';
-const SINDOOR = '#c0182e';
-const HAIR = '#17100e';
+// Gold / yellow cloth trim
+export const GOLD_YELLOW = '#ffc21a';
+export const GREEN = '#138b4e';
+export const TEAL = '#0e7c86';
+export const ORANGE = '#f57c00';
+const KOHL = '#000000';
+// The blueprint's cream / ivory face. The arm and hand art is recoloured to it at load time (recolourSkin, paintManHand)
+const SKIN = '#ffedcc';
+const SKIN_EDGE = '#d9b48a';
+const LIPS = '#d71920';
+const SINDOOR = '#d71920';
+const HAIR = '#000000';
 const PEARL = '#fff7e6';
-export const MAN_VEST = '#b5182a';
+// Base red: his kurta, turban band, skirt
+export const MAN_VEST = '#d71920';
+// Pink / magenta: her choli and ghagra; the deeper magenta is her veil
+export const LADY_PINK = '#d81b60';
+export const VEIL_MAGENTA = '#c2165b';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -132,8 +144,11 @@ export function paintManFace(): FaceArea {
   ctx.closePath();
   ctx.fill('evenodd');
 
-  // Soft shadow along the jaw
-  for (const side of [-1, 1]) disc(ctx, side * 70, 345, 24, 38, 'rgba(96, 58, 34, 0.16)');
+  // Soft shadow along the jaw, and the painted rosy cheeks of a wooden kathputli
+  for (const side of [-1, 1]) {
+    disc(ctx, side * 70, 345, 24, 38, 'rgba(96, 58, 34, 0.1)');
+    disc(ctx, side * 74, 304, 17, 12, 'rgba(232, 90, 90, 0.3)');
+  }
 
   ctx.beginPath();
   ctx.moveTo(0, 208);
@@ -143,16 +158,16 @@ export function paintManFace(): FaceArea {
   ctx.lineCap = 'round';
   ctx.stroke();
   nose(ctx, 265, 318);
-  lips(ctx, 349, 17, '#8f3f2c');
+  lips(ctx, 352, 17);
 
   for (const side of [-1, 1]) {
     ctx.beginPath();
-    // A neat moustache curling up at the ends, thinner than before
-    ctx.moveTo(0, 326);
-    ctx.bezierCurveTo(side * 22, 319, side * 44, 342, side * 64, 324);
-    ctx.quadraticCurveTo(side * 74, 310, side * 60, 306);
+    // The blueprint's big black moustache: thick over the lip, sweeping out and curling up at the ends
+    ctx.moveTo(0, 328);
+    ctx.bezierCurveTo(side * 24, 318, side * 50, 346, side * 74, 326);
+    ctx.quadraticCurveTo(side * 88, 308, side * 72, 298);
     ctx.strokeStyle = KOHL;
-    ctx.lineWidth = 13;
+    ctx.lineWidth = 17;
     ctx.lineCap = 'round';
     ctx.stroke();
     manEye(ctx, side * 50, 275, side);
@@ -193,98 +208,201 @@ export interface SkirtPaint {
   colorA: string;
   colorB: string;
   seam: string;
-  hem: string;
+  // The patterned band above the gold hem border
+  band: string;
   mirrors: boolean;
   waistRadius: number;
   hemRadius: number;
   height: number;
 }
 
+// How the skirt widens from waist to hem: below 1 it bells out near the waist. skirtRadius() in puppet3d.ts uses it too.
+export const SKIRT_CURVE = 0.8;
+
+// The blueprint's embroidery colours, cycled across the motifs
+const MOTIF_COLORS = [GOLD_YELLOW, GREEN, TEAL, ORANGE];
+
 function mirror(ctx: Ctx, x: number, y: number, r: number, stretchX: number, stretchY: number): void {
   const ring = 8;
   for (let i = 0; i < ring; i++) {
     const a = (i * TAU) / ring;
-    disc(ctx, x + Math.cos(a) * r * 1.5 * stretchX, y + Math.sin(a) * r * 1.5 * stretchY, r * 0.26 * stretchX, r * 0.26 * stretchY, '#e6b53a');
+    disc(ctx, x + Math.cos(a) * r * 1.5 * stretchX, y + Math.sin(a) * r * 1.5 * stretchY, r * 0.26 * stretchX, r * 0.26 * stretchY, GOLD_YELLOW);
   }
-  disc(ctx, x, y, r * 1.2 * stretchX, r * 1.2 * stretchY, '#c99a2e');
+  disc(ctx, x, y, r * 1.2 * stretchX, r * 1.2 * stretchY, GOLD);
   disc(ctx, x, y, r * stretchX, r * stretchY, '#aeb9c2');
   disc(ctx, x - r * 0.25 * stretchX, y - r * 0.25 * stretchY, r * 0.4 * stretchX, r * 0.4 * stretchY, '#f2f6f8');
 }
 
-function sprig(ctx: Ctx, x: number, y: number, size: number, stretchX: number, stretchY: number): void {
-  ctx.fillStyle = '#c9952b';
-  for (const [dx, dy, tilt] of [[0, -1, 0], [-0.75, -0.2, -0.8], [0.75, -0.2, 0.8], [-0.55, 0.65, -1.1], [0.55, 0.65, 1.1]]) {
-    ctx.beginPath();
-    ctx.ellipse(x + dx * size * stretchX, y + dy * size * stretchY, size * 0.34 * stretchX, size * 0.72 * stretchY, tilt, 0, TAU);
-    ctx.fill();
-  }
+function diamond(ctx: Ctx, x: number, y: number, rx: number, ry: number, fill: string): void {
+  ctx.beginPath();
+  ctx.moveTo(x, y - ry);
+  ctx.lineTo(x + rx, y);
+  ctx.lineTo(x, y + ry);
+  ctx.lineTo(x - rx, y);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
 }
 
-// One texture wraps once round the skirt. The middle of the width is the front.
+// One texture wraps once round the skirt. The middle of the width is the front, the top is the waist and the bottom the hem.
+// From the waist down, as in the blueprint: a field of multicolour diamonds (and mirrors on hers), a gold line, a band of
+// large gold and orange diamonds, a second gold line, a dotted stripe, and a broad gold border with scallops.
+// Sizes are in stage units and stretched per row, because the cloth is much wider at the hem than at the waist.
 export function paintSkirt(p: SkirtPaint): HTMLCanvasElement {
   const W = 2048;
   const H = 1024;
   const [canvas, ctx] = makeCanvas(W, H);
-  const BAND = 0.905;
-  const radiusAt = (t: number): number => p.waistRadius + (p.hemRadius - p.waistRadius) * Math.pow(t, 0.85);
+  const radiusAt = (t: number): number => p.waistRadius + (p.hemRadius - p.waistRadius) * Math.pow(t, SKIRT_CURVE);
   const stretchY = H / p.height;
   const stretchXAt = (t: number): number => W / (TAU * radiusAt(t));
+  // Draws at x, and again across the seam at the back when the shape would be cut off there
+  const around = (x: number, half: number, draw: (x: number) => void): void => {
+    draw(x);
+    if (x - half < 0) draw(x + W);
+    if (x + half > W) draw(x - W);
+  };
 
   const panelW = W / p.panels;
   for (let k = 0; k < p.panels; k++) {
     ctx.fillStyle = k % 2 ? p.colorB : p.colorA;
     ctx.fillRect(k * panelW, 0, panelW + 1, H);
     ctx.fillStyle = p.seam;
-    ctx.globalAlpha = 0.6;
+    ctx.globalAlpha = 0.35;
     ctx.fillRect(k * panelW - 1.5, 0, 3, H);
     ctx.globalAlpha = 1;
   }
 
-  for (let k = 0; k < p.panels; k++) {
-    const x = (k + 0.5) * panelW;
-    const rows = p.mirrors ? [0.16, 0.37, 0.58, 0.79] : [0.12, 0.3, 0.48, 0.66, 0.82];
-    rows.forEach((t, i) => {
-      if (p.mirrors) {
-        mirror(ctx, x, t * H, 4.5 + t * 7, stretchXAt(t), stretchY);
-      } else if ((i + k) % 2 === 0) {
-        sprig(ctx, x, t * H, 3 + t * 5, stretchXAt(t), stretchY);
-      }
-    });
-  }
-
-  ctx.fillStyle = p.hem;
-  ctx.fillRect(0, BAND * H, W, H);
-  ctx.fillStyle = GOLD;
-  ctx.fillRect(0, BAND * H - 7, W, 14);
-  ctx.fillRect(0, H - 12, W, 12);
-
-  if (!p.mirrors) {
-    // Gold flowers on his hem, and the strip that runs down the front
-    const flowers = p.panels * 2;
-    for (let k = 0; k < flowers; k++) {
-      const x = ((k + 0.5) / flowers) * W;
-      const y = ((BAND + 1) / 2) * H;
-      const sx = stretchXAt(0.95);
-      for (let i = 0; i < 5; i++) {
-        const a = (i * TAU) / 5;
-        disc(ctx, x + Math.cos(a) * 4 * sx, y + Math.sin(a) * 4 * stretchY, 2.4 * sx, 2.4 * stretchY, '#f2c23a');
-      }
+  // The field: staggered rows of diamonds that grow towards the hem
+  const cols = p.panels * 2;
+  [0.09, 0.2, 0.31, 0.42, 0.53].forEach((t, row) => {
+    const size = 5 + 9 * t;
+    const sx = stretchXAt(t);
+    for (let k = 0; k < cols; k++) {
+      const x = ((k + 0.25 + (row % 2) / 2) / cols) * W;
+      const y = t * H;
+      around(x, size * 1.8 * sx, (at) => {
+        if (p.mirrors && (k + row) % 2 === 0) {
+          mirror(ctx, at, y, size * 0.6, sx, stretchY);
+        } else {
+          diamond(ctx, at, y, size * sx, size * 1.25 * stretchY, MOTIF_COLORS[(k + row) % MOTIF_COLORS.length]);
+          diamond(ctx, at, y, size * 0.42 * sx, size * 0.52 * stretchY, p.colorA);
+        }
+      });
     }
-    ctx.fillStyle = GOLD;
-    ctx.fillRect(W / 2 - 16, 0, 32, BAND * H);
-    ctx.fillStyle = PEARL;
-    for (let y = 16; y < BAND * H; y += 36) ctx.fillRect(W / 2 - 3, y, 6, 12);
+  });
+
+  const stripe = (from: number, to: number, fill: string): void => {
+    ctx.fillStyle = fill;
+    ctx.fillRect(0, from * H, W, (to - from) * H);
+  };
+  const goldLine = (from: number, to: number): void => {
+    stripe(from, to, GOLD_YELLOW);
+    ctx.fillStyle = GOLD_DARK;
+    ctx.fillRect(0, from * H - 1.5, W, 3);
+    ctx.fillRect(0, to * H - 1.5, W, 3);
+  };
+
+  // The band of large diamonds between two gold lines
+  const BAND_TOP = 0.635;
+  const BAND_END = 0.8;
+  goldLine(0.6, BAND_TOP);
+  stripe(BAND_TOP, BAND_END, p.band);
+  const cellW = W / cols;
+  const bandY = ((BAND_TOP + BAND_END) / 2) * H;
+  const bandRy = ((BAND_END - BAND_TOP) / 2) * H * 0.86;
+  for (let k = 0; k < cols; k++) {
+    const x = (k + 0.5) * cellW;
+    diamond(ctx, x, bandY, cellW * 0.46, bandRy, k % 2 ? ORANGE : GOLD_YELLOW);
+    diamond(ctx, x, bandY, cellW * 0.22, bandRy * 0.48, p.colorA);
+    disc(ctx, x, bandY, cellW * 0.07, bandRy * 0.15, GOLD_YELLOW);
   }
+  goldLine(BAND_END, 0.835);
+
+  // A dotted stripe of the base cloth, then the broad gold border with scallops hanging from its top edge
+  const BORDER = 0.875;
+  for (let k = 0; k < cols * 2; k++) disc(ctx, ((k + 0.5) / (cols * 2)) * W, 0.855 * H, cellW * 0.09, 0.011 * H, GOLD_YELLOW);
+  stripe(BORDER, 1, GOLD_YELLOW);
+  for (let k = 0; k < cols; k++) {
+    const x = (k + 0.5) * cellW;
+    ctx.beginPath();
+    ctx.ellipse(x, BORDER * H, cellW * 0.4, 0.055 * H, 0, 0, Math.PI);
+    ctx.fillStyle = p.colorA;
+    ctx.fill();
+    disc(ctx, x, (BORDER + 0.02) * H, cellW * 0.1, 0.012 * H, GOLD_YELLOW);
+    disc(ctx, (k / cols) * W, 0.955 * H, cellW * 0.1, 0.014 * H, p.band);
+  }
+  ctx.fillStyle = GOLD_DARK;
+  ctx.fillRect(0, BORDER * H - 2, W, 4);
+  ctx.fillStyle = GOLD;
+  ctx.fillRect(0, H - 14, W, 14);
   return canvas;
 }
 
-// The kurta's rosette print, one routine for the torso, hem and sleeves. rx and ry are the rosette's size in canvas pixels, set per texture so it looks the same size on the body.
-// A pale diamond lattice runs between the rosettes, like the blueprint's bandhani/leheriya print. Columns -1 and cols are drawn too,
-// so a texture that wraps round (the hem) has no half-pattern at its seam.
+// The short flared hem of the jacket or choli below the belt (the peplum): the garment's colour, his with the jacket's
+// gold print, and a gold border along the bottom.
+export function paintPeplum(base: string, print: boolean): HTMLCanvasElement {
+  const W = 1024;
+  const H = 128;
+  const [canvas, ctx] = makeCanvas(W, H);
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, W, H);
+  if (print) rosettePrint(ctx, W, 0, H * 0.7, 26, 2, 5, 6);
+  ctx.fillStyle = GOLD_YELLOW;
+  ctx.fillRect(0, H * 0.7, W, H * 0.3);
+  ctx.fillStyle = GOLD_DARK;
+  ctx.fillRect(0, H * 0.7 - 1.5, W, 3);
+  for (let x = 10; x < W; x += 20) disc(ctx, x, H * 0.85, 4, 6, base);
+  return canvas;
+}
+
+// Recolours the art's orange-tan skin to the blueprint's cream, pixel by pixel, each keeping its shade. Skin is told apart
+// from the gold bangles and trim by its blue (skin b/r is 0.4 to 0.55, gold under 0.33) and from gold highlights by its
+// green (g/r under 0.87). Outlines, cloth, nails and henna dots are left as they are.
+function recolourSkin(ctx: Ctx, w: number, h: number): void {
+  const image = ctx.getImageData(0, 0, w, h);
+  const d = image.data;
+  const skin = [parseInt(SKIN.slice(1, 3), 16), parseInt(SKIN.slice(3, 5), 16), parseInt(SKIN.slice(5, 7), 16)];
+  const isSkin = (i: number): boolean => {
+    const r = d[i];
+    const g = d[i + 1];
+    const b = d[i + 2];
+    return d[i + 3] > 0 && r > 170 && g > r * 0.68 && g < r * 0.87 && b > r * 0.36 && b < r * 0.64;
+  };
+  let sum = 0;
+  let count = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    if (isSkin(i)) {
+      sum += d[i];
+      count++;
+    }
+  }
+  const usual = count > 0 ? sum / count : 255;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!isSkin(i)) continue;
+    const shade = Math.max(0.8, Math.min(1.05, d[i] / usual));
+    d[i] = Math.min(255, skin[0] * shade);
+    d[i + 1] = Math.min(255, skin[1] * shade);
+    d[i + 2] = Math.min(255, skin[2] * shade);
+  }
+  ctx.putImageData(image, 0, 0);
+}
+
+// Her arms and hands (the art is drawn on a square canvas) and her torso art, with the skin made cream like her face
+export function paintLadyLimb(ctx: Ctx, size: number): void {
+  recolourSkin(ctx, size, size);
+}
+
+export function paintLadyTorso(ctx: Ctx, w: number, h: number): void {
+  recolourSkin(ctx, w, h);
+}
+
+// The kurta's rosette print, one routine for the torso and sleeves. rx and ry are the rosette's size in canvas pixels, set per texture so it looks the same size on the body.
+// Gold rosettes on a faint gold diamond lattice, like the blueprint's gold-on-red jacket print. Columns -1 and cols are drawn too,
+// so a texture that wraps round has no half-pattern at its seam.
 function rosettePrint(ctx: Ctx, w: number, top: number, span: number, cols: number, rows: number, rx: number, ry: number): void {
   const cellW = w / cols;
   const cellH = span / rows;
-  ctx.strokeStyle = 'rgba(242, 154, 160, 0.5)';
+  ctx.strokeStyle = 'rgba(255, 194, 26, 0.35)';
   ctx.lineWidth = Math.max(rx * 0.22, 1);
   ctx.beginPath();
   for (let row = 0; row < rows; row++) {
@@ -300,7 +418,7 @@ function rosettePrint(ctx: Ctx, w: number, top: number, span: number, cols: numb
   }
   ctx.stroke();
 
-  ctx.fillStyle = '#f29aa0';
+  ctx.fillStyle = GOLD_YELLOW;
   const dotW = rx * 0.44;
   const dotH = ry * 0.44;
   for (let row = 0; row < rows; row++) {
@@ -315,7 +433,7 @@ function rosettePrint(ctx: Ctx, w: number, top: number, span: number, cols: numb
   }
 }
 
-// Paints over his torso art, inside its outline: a full red Rajasthani kurta with an all-over print, no sash. Hides the pearl necklace.
+// Paints over his torso art, inside its outline: the blueprint's red jacket with a gold all-over print, no sash. Hides the art's pearl necklace.
 export function paintManVest(ctx: Ctx, w: number, h: number): void {
   ctx.save();
   ctx.globalCompositeOperation = 'source-atop';
@@ -325,7 +443,7 @@ export function paintManVest(ctx: Ctx, w: number, h: number): void {
   ctx.restore();
 }
 
-// The front of his kurta only: a short button placket down from the collar, as in the blueprint
+// The front of his jacket only: a gold-trimmed placket down from the collar with gold buttons, as in the blueprint
 export function paintManPlacket(ctx: Ctx, w: number, h: number): void {
   ctx.save();
   ctx.globalCompositeOperation = 'source-atop';
@@ -334,32 +452,16 @@ export function paintManPlacket(ctx: Ctx, w: number, h: number): void {
   const length = h * 0.4;
   ctx.fillStyle = MAN_VEST;
   ctx.fillRect(x - half, 0, half * 2, length);
-  ctx.fillStyle = '#6b0c18';
-  ctx.fillRect(x - half - 1.5, 0, 3, length);
-  ctx.fillRect(x + half - 1.5, 0, 3, length);
-  ctx.fillRect(x - half - 1.5, length - 1.5, half * 2 + 3, 3);
+  ctx.fillStyle = GOLD_YELLOW;
+  ctx.fillRect(x - half - 2, 0, 4, length);
+  ctx.fillRect(x + half - 2, 0, 4, length);
+  ctx.fillRect(x - half - 2, length - 2, half * 2 + 4, 4);
   for (let i = 0; i < 3; i++) {
     const y = length * (0.25 + i * 0.25);
     disc(ctx, x, y, w * 0.013, w * 0.011, GOLD_DARK);
     disc(ctx, x, y, w * 0.009, w * 0.0075, GOLD);
   }
   ctx.restore();
-}
-
-// The same cloth as the torso's, for the kurta below the waist. This texture wraps all the way round and the torso's only spans the front,
-// so it needs more columns and narrower rosettes to come out the same size.
-export function paintKurtaCloth(): HTMLCanvasElement {
-  const W = 1024;
-  const H = 1024;
-  const [canvas, ctx] = makeCanvas(W, H);
-  ctx.fillStyle = MAN_VEST;
-  ctx.fillRect(0, 0, W, H);
-  rosettePrint(ctx, W, 0, H, 20, 11, W * 0.0068, H * 0.0144);
-  // Side slits at the hem (the hem is the bottom of the canvas; the sides are a quarter and three quarters of the way round)
-  ctx.fillStyle = '#5e0a15';
-  for (const x of [W * 0.25, W * 0.75]) ctx.fillRect(x - 3, H * 0.8, 6, H * 0.2);
-  ctx.fillRect(0, H - 8, W, 8);
-  return canvas;
 }
 
 // His upper arm: a red sleeve matching the kurta's print. It carries on past the elbow, so the gold hem is on the forearm. Hides the art's sprigs and bangle.
@@ -377,13 +479,13 @@ const FOREARM_CUFF = 0.84;
 // Where the hand art's gold bangles end, as a share of the hand's length from the wrist. That part becomes the end of his cuff.
 const HAND_CUFF = 0.27;
 
-// The gathered cuff, from y `from` to `to`: a darker red band in small pleats, with a seam along its `seamAt` edge
+// The gathered cuff, from y `from` to `to`: a gold band in small pleats (the blueprint's gold sleeve trim), with a darker gold seam along its `seamAt` edge
 function gatheredCuff(ctx: Ctx, size: number, from: number, to: number, seamAt: number, seam: number): void {
-  ctx.fillStyle = '#8f1222';
+  ctx.fillStyle = GOLD_YELLOW;
   ctx.fillRect(0, from, size, to - from);
-  ctx.fillStyle = 'rgba(255, 190, 190, 0.25)';
+  ctx.fillStyle = 'rgba(255, 245, 200, 0.35)';
   for (let x = 0; x < size; x += size * 0.035) ctx.fillRect(x, from, size * 0.012, to - from);
-  ctx.fillStyle = '#5e0a15';
+  ctx.fillStyle = GOLD_DARK;
   ctx.fillRect(0, seamAt - seam / 2, size, seam);
 }
 
@@ -436,7 +538,61 @@ export function paintManHand(ctx: Ctx, size: number, top: number, length: number
   ctx.restore();
 }
 
-// His dhoti/pajama: loose white cotton with faint fold lines, and a gold cuff at the ankle.
+// A waistband that wraps the waist: gold edges and gold leaves on the costume's base colour (his red, her pink)
+// His kurta, as in the reference: red cloth with staggered rows of multicolour diamonds (gold, green, teal, orange) that
+// grow a little towards the hem, then a gold line, a band of teal with gold and orange diamonds, and a gold border at the hem.
+// The texture wraps all the way round, the top of the canvas is the waist and the bottom the hem.
+// beltTop and beltBottom are where the belt sits on the canvas, as shares of its height from the top (the jacket's hem).
+export function paintKurtaCloth(belt: string, beltTop: number, beltBottom: number): HTMLCanvasElement {
+  const W = 1024;
+  const H = 1024;
+  const [canvas, ctx] = makeCanvas(W, H);
+  ctx.fillStyle = MAN_VEST;
+  ctx.fillRect(0, 0, W, H);
+
+  const cols = 24;
+  const cellW = W / cols;
+  // The field starts under the belt
+  for (let row = 0; row < 6; row++) {
+    const y = (0.31 + row * 0.085) * H;
+    const rx = cellW * (0.36 + row * 0.02);
+    const ry = H * (0.034 + row * 0.002);
+    for (let k = 0; k < cols; k++) {
+      const x = (k + 0.5 + (row % 2) / 2) * cellW;
+      diamond(ctx, x, y, rx, ry, MOTIF_COLORS[(k + row) % MOTIF_COLORS.length]);
+      diamond(ctx, x, y, rx * 0.42, ry * 0.5, MAN_VEST);
+    }
+  }
+
+  // Gold line, then the band of teal with large gold and orange diamonds
+  ctx.fillStyle = GOLD_YELLOW;
+  ctx.fillRect(0, 0.8 * H, W, 10);
+  ctx.fillStyle = TEAL;
+  ctx.fillRect(0, 0.8 * H + 10, W, 0.1 * H);
+  for (let k = 0; k < cols; k++) {
+    const x = (k + 0.5) * cellW;
+    diamond(ctx, x, 0.85 * H, cellW * 0.46, 0.045 * H, k % 2 ? ORANGE : GOLD_YELLOW);
+    diamond(ctx, x, 0.85 * H, cellW * 0.22, 0.02 * H, TEAL);
+  }
+  // Gold border with a dotted line above it, and the hem
+  ctx.fillStyle = GOLD_DARK;
+  ctx.fillRect(0, 0.9 * H, W, 4);
+  ctx.fillStyle = GOLD;
+  ctx.fillRect(0, 0.92 * H, W, 0.08 * H);
+
+  // The belt is part of this cloth, round the waist (the top of the canvas), so the kurta and belt are one mesh
+  const top = beltTop * H;
+  const bottom = beltBottom * H;
+  ctx.fillStyle = belt;
+  ctx.fillRect(0, top, W, bottom - top);
+  ctx.fillStyle = GOLD;
+  ctx.fillRect(0, top, W, 10);
+  ctx.fillRect(0, bottom - 10, W, 10);
+  for (let x = 16; x < W; x += 40) disc(ctx, x, (top + bottom) / 2, 9, 14, GOLD_YELLOW);
+  return canvas;
+}
+
+// The dhoti: plain off-white cloth with pleat lines, and a gold border at the cuff
 export function paintDhoti(): HTMLCanvasElement {
   const W = 1024;
   const H = 1024;
@@ -457,35 +613,29 @@ export function paintDhoti(): HTMLCanvasElement {
   return canvas;
 }
 
-// Her waistband: a band that wraps the waist, gold leaves on red.
-export function paintWaistband(): HTMLCanvasElement {
+export function paintWaistband(base: string): HTMLCanvasElement {
   const [canvas, ctx] = makeCanvas(1024, 128);
-  ctx.fillStyle = '#c9182b';
+  ctx.fillStyle = base;
   ctx.fillRect(0, 0, 1024, 128);
-  ctx.fillStyle = GOLD;
+  ctx.fillStyle = GOLD_YELLOW;
   ctx.fillRect(0, 0, 1024, 14);
   ctx.fillRect(0, 114, 1024, 14);
-  for (let x = 20; x < 1024; x += 42) disc(ctx, x, 64, 11, 26, GOLD);
+  for (let x = 20; x < 1024; x += 42) disc(ctx, x, 64, 11, 26, GOLD_YELLOW);
   return canvas;
 }
 
-// His safa (pagri): red bandhani cloth wrapped round the head, as in the blueprint. Across the canvas is round the head
+// The turban's wrap colours, in the blueprint's order: red, yellow, green, blue
+const TURBAN_WRAPS = [MAN_VEST, GOLD_YELLOW, GREEN, TEAL];
+
+// His turban: a multicolour safa (red, yellow, green, blue) wrapped round the head, as in the blueprint. Across the canvas is round the head
 // (the front in the middle), the bottom of the canvas is the edge over the forehead and the top is the crown.
-// The wrapped folds run on a slant, lowest at the front, so they cross there in a V.
+// Each wrap is one coloured band. The folds run on a slant, lowest at the front, so they cross there in a V.
 export function paintPagri(): HTMLCanvasElement {
   const W = 1024;
   const H = 512;
   const [canvas, ctx] = makeCanvas(W, H);
-  ctx.fillStyle = '#c3192d';
+  ctx.fillStyle = MAN_VEST;
   ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = 'rgba(255, 226, 170, 0.75)';
-  for (let row = 0; row < 16; row++) {
-    for (let col = 0; col < 64; col++) {
-      const x = (col + 0.5 + (row % 2) / 2) * (W / 64);
-      const y = (row + 0.5) * (H / 16);
-      ctx.fillRect(x - 2.5, y - 2.5, 5, 5);
-    }
-  }
   // Steep, so the wraps read as diagonal from the front and not as flat rings
   const rise = H * 1.6;
   const gap = H / 5.5;
@@ -498,33 +648,36 @@ export function paintPagri(): HTMLCanvasElement {
     ctx.lineTo(W, y - rise);
     ctx.stroke();
   };
+  let band = 0;
+  for (let y = 0; y <= H + rise + gap; y += gap) fold(y, TURBAN_WRAPS[band++ % TURBAN_WRAPS.length], gap);
+  // A dark crease and a pale highlight along each wrap's edge, so the bands read as rolled cloth
   for (let y = 0; y <= H + rise + gap; y += gap) {
-    fold(y, 'rgba(70, 0, 10, 0.6)', 12);
-    fold(y - 12, 'rgba(255, 160, 160, 0.3)', 7);
+    fold(y - gap / 2, 'rgba(40, 0, 10, 0.45)', 8);
+    fold(y - gap / 2 - 9, 'rgba(255, 240, 200, 0.3)', 5);
   }
   ctx.fillStyle = 'rgba(60, 0, 8, 0.5)';
   ctx.fillRect(0, H * 0.95, W, H * 0.05);
   return canvas;
 }
 
-// Her veil: gold along both front edges (the sides of the texture) and along the hem.
+// Her veil, the blueprint's magenta: gold along both front edges (the sides of the texture) and along the hem.
 export function paintVeil(): HTMLCanvasElement {
   const W = 1024;
   const H = 1024;
   const [canvas, ctx] = makeCanvas(W, H);
-  ctx.fillStyle = '#b8175c';
+  ctx.fillStyle = VEIL_MAGENTA;
   ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#e0a526';
+  ctx.fillStyle = GOLD_YELLOW;
   for (let y = 40; y < H; y += 74) {
     for (let x = 60 + ((y / 74) % 2) * 40; x < W - 40; x += 80) {
       ctx.fillRect(x, y, 7, 11);
     }
   }
-  ctx.fillStyle = GOLD;
+  ctx.fillStyle = GOLD_YELLOW;
   ctx.fillRect(0, 0, 26, H);
   ctx.fillRect(W - 26, 0, 26, H);
   ctx.fillRect(0, H - 26, W, 26);
-  ctx.fillStyle = '#8f0f45';
+  ctx.fillStyle = GOLD;
   for (let y = 6; y < H; y += 26) {
     ctx.fillRect(10, y, 7, 12);
     ctx.fillRect(W - 17, y, 7, 12);

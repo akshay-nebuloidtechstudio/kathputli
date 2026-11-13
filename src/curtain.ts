@@ -19,6 +19,8 @@ export interface Curtain {
   closing(): Promise<void>;
   // Everything fades up from black
   reveal(): Promise<void>;
+  // Puts the stage back to normal at once, stopping any curtain animation (used if a step fails, so Play still works)
+  reset(): void;
 }
 
 export const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -86,5 +88,16 @@ export function createCurtain(root: HTMLElement, after: Element): Curtain {
     },
 
     reveal: () => fade('1', '0'),
+
+    reset() {
+      for (const el of [cover, curtain, left, right, root]) {
+        for (const anim of el.getAnimations()) anim.cancel();
+      }
+      cover.style.opacity = '0';
+      root.style.transform = '';
+      left.style.transform = 'translateX(0)';
+      right.style.transform = 'translateX(0)';
+      curtain.hidden = true;
+    },
   };
 }

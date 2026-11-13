@@ -47,7 +47,8 @@
   --logo-h: 4.4cqw;                /* Government of Rajasthan logo height */
   --logo-iitf-h: 3.5cqw;           /* IITF logo height */
   --logo-gap: 2.4cqw;              /* space on each side of the gold line between the two logos */
-  --title-size: 2.5cqw;            /* "Folk Puppet Theater" */
+  --digital-size: 0.8cqw;          /* "Digital" above the name */
+  --title-size: 2.5cqw;            /* "Kathputli" */
   --tagline-size: 0.75cqw;         /* "Make the puppet dance with your hands" */
   --timer-size: 2.6cqw;            /* countdown number during play */
 
@@ -64,6 +65,8 @@
   --amber: #d68010;
   --dark-brown: #241006;
   --cream: #f5e6c8;                /* light text */
+  --teal: #5dbcba;                 /* "Digital" in the title (the artwork's teal, lightened for the dark bar) */
+  --maroon: #c8504a;               /* "Kathputli" in the title (the artwork's maroon, lightened for the dark bar) */
 }
 
 
@@ -182,27 +185,38 @@ body { display: flex; align-items: center; justify-content: center; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.25cqw;                     /* space between the title and the tagline */
+  gap: 0.15cqw;                     /* space between "Digital", the title and the tagline */
   max-width: 50cqw;                 /* a longer translation is cut off with "..." */
   text-align: center;
   white-space: nowrap;
   pointer-events: none;
 }
-/* "Folk Puppet Theater" */
+/* "Digital" — the small teal word above the name (from the "Digital Kathputli" artwork) */
+.header-title-digital {
+  font-family: 'Cinzel', serif;
+  font-size: var(--digital-size);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--teal);
+  text-shadow: 0.03cqw 0.04cqw 0 #031414, 0 0 0.8cqw rgba(93, 188, 186, 0.35);
+}
+/* "Kathputli" — the big maroon name in a carved serif */
 .header-title-main {
   margin: 0;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: 'Playfair Display', 'Noto Sans Devanagari', serif;
+  font-family: 'Cinzel', 'Noto Sans Devanagari', serif;
   font-style: normal;
-  font-weight: 700;
+  font-weight: 600;
   font-size: var(--title-size);
   line-height: 1.05;
-  letter-spacing: 0.01em;
-  color: var(--gold);
-  /* black 3D edge (3 steps down-right) + a soft gold glow */
-  text-shadow: 0.03cqw 0.04cqw 0 #1a0b02, 0.06cqw 0.08cqw 0 #100601, 0.09cqw 0.12cqw 0 #050200, 0 0 1.2cqw rgba(214, 128, 16, 0.35);
+  letter-spacing: 0.04em;
+  color: var(--maroon);
+  /* black 3D edge (3 steps down-right) + a soft warm glow */
+  text-shadow: 0.03cqw 0.04cqw 0 #1a0604, 0.06cqw 0.08cqw 0 #100301, 0.09cqw 0.12cqw 0 #050100, 0 0 1.2cqw rgba(200, 80, 74, 0.35);
 }
 /* "Make the puppet dance with your hands", with a short gold line each side */
 .header-tagline {

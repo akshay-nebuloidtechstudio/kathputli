@@ -92,7 +92,7 @@ The product is a touchless kiosk at a fair. Adults and children stand in front o
 
 ## Colors
 
-A warm, near-black palette with one amber accent. The puppet artwork has its own traditional colours (gold, kohl, red, green choli); those belong to the artwork and are not interface tokens.
+A warm, near-black palette with one amber accent. The puppet artwork has its own traditional colours from the kathputli blueprint (base red, pink/magenta, gold/yellow, green, teal, kohl); those belong to the artwork and are not interface tokens.
 
 ### Primary
 - **Lamp Amber** (#f5a623): the single accent. Play button, language button, panel borders, the session timer's border and the headline colour. Used on a small share of any screen, so it still reads as lamp light.

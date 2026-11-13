@@ -7,7 +7,7 @@ export type Lang =
 
 const EN = {
   'start.title.first': 'Rajasthan',
-  'start.title': 'Folk Puppet Theater',
+  'start.title': 'Kathputli',
   'start.tagline': 'Make the puppet dance with your hands',
   'start.button': 'Play the Show',
 

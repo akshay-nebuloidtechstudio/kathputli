@@ -85,35 +85,45 @@ export interface PuppetSpec {
   elbow: [number, number];
   wrist: [number, number];
   hemY: number;
+  // The skirt's length from the waist; the rest of hemY is the foot showing below it
+  skirtY: number;
   hemRadius: number;
   waistHalf: number;
   bellPitch: number;
 }
 
-// Body proportions from the costume blueprint (1 blueprint px = 1.05 units): slim, with arms that hang to mid-thigh.
-// The head is sized like the lady's, not the blueprint's, so he is about 735 tall, turban to floor; she is about 614.
-// The crown is the top of his safa: neck 140 + (449.5 - 40) x 0.4 head scale.
+// Both puppets follow the "Kathputli Models – Complete Blueprint", measured from its front-view drawings (which are stockier than
+// its cm labels): of the whole height the head (chin to the top of the turban or veil) is about 30%, chin to belt 23%,
+// the skirt 35% and the foot 12%, and the skirt is about two thirds as wide as the puppet is tall.
+// hemY is waist to floor (skirt and foot); skirtY is the skirt's own length, so the boot shows below its hem.
+// neckY is the head joint, below the chin by the head's own neck (man 24, lady 32, from the head scales in puppet3d.ts),
+// and crownY is neckY minus the look's headTop. Elbow and wrist rest where the drawn limbs reach, so the arms hardly stretch.
 export const MAN: PuppetSpec = {
-  crownY: -304,
-  neckY: -140,
-  shoulder: [82, -129],
-  elbow: [95, -26],
-  wrist: [92, 81],
-  hemY: 431,
-  hemRadius: 110,
-  waistHalf: 34,
+  crownY: -311,
+  neckY: -116,
+  shoulder: [64, -102],
+  elbow: [78, -18],
+  wrist: [78, 48],
+  hemY: 280,
+  skirtY: 205,
+  // Narrower than hers: a close-fitting, straight-cut lower garment (his churidar and jama skirt) instead of a full bell
+  hemRadius: 150,
+  waistHalf: 38,
   bellPitch: 0.72,
 };
 
 export const LADY: PuppetSpec = {
-  crownY: -245,
+  // The head sits 20 lower than before, which shortens her visible neck to about 80% and lowers her height
+  crownY: -275,
   neckY: -87,
-  shoulder: [62, -72],
-  elbow: [78, 8],
-  wrist: [79, 66],
-  hemY: 384,
-  hemRadius: 162,
-  waistHalf: 30,
+  shoulder: [62, -92],
+  elbow: [78, -12],
+  wrist: [79, 46],
+  hemY: 280,
+  // Her skirt reaches almost to the floor, so bare feet stay hidden until a spin lifts it
+  skirtY: 262,
+  hemRadius: 200,
+  waistHalf: 38,
   bellPitch: 1,
 };
 

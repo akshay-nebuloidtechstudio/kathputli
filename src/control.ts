@@ -53,9 +53,10 @@ export function restPose(home: Point): Pose {
 }
 
 // How far each puppet's body and hands reach across the floor from its middle (stage units), for depthGap().
-// Man: the hands reach about 180 out on their ropes, body and arms a little more. Lady: about 167 out, hem radius 162.
-export const MAN_REACH = 185;
-export const LADY_REACH = 175;
+// Both wear the blueprint's wide skirt (hem radius 200), and the hands reach about 150 out on their ropes.
+// Together they must stay under the 440 gap between the homes, so the puppets stand on one plane at rest.
+export const MAN_REACH = 210;
+export const LADY_REACH = 210;
 
 // How far apart in depth (z, towards the camera) the two puppets must stand so their bodies and hands never meet.
 // Each is a disc on the floor (x across, z towards the camera). Where the discs overlap in x, they step apart in depth
