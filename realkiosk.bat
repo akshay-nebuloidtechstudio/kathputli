@@ -12,16 +12,15 @@ REM       (3/4-finger swipes, edge swipes) - needs admin, then restart once
 REM     - asks if you want to launch now
 REM
 REM  Shortcut (runs this file with "launch"):
-REM     1. starts the web app (npm run dev)          - minimized window
-REM     2. optionally starts a Python worker          - minimized window
-REM     3. waits until the kiosk page responds
-REM     4. opens Chrome (or Edge) in full-screen KIOSK mode,
+REM     1. starts the Vite app (npm run dev)         - minimized window
+REM     2. waits until http://localhost:5173 responds
+REM     3. opens Chrome (or Edge) in full-screen KIOSK mode,
 REM        camera permission auto-allowed
-REM     5. single-finger TOUCH works (tap, scroll, drag)
+REM     4. single-finger TOUCH works (tap, scroll, drag)
 REM        BLOCKED: pinch-zoom, 2/3/4-finger gestures, swipe back/forward,
 REM                 pull-to-refresh, long-press menu, edge swipes
-REM     6. physical keyboard + mouse are blocked
-REM     7. press ESC on a keyboard -> closes kiosk, stops servers, unlocks input
+REM     5. physical keyboard + mouse are blocked
+REM     6. press ESC on a keyboard -> closes kiosk, stops servers, unlocks input
 REM
 REM  Undo the Windows gesture changes later:
 REM     open cmd in this folder and run:   Touch_Kiosk.bat restore-gestures
@@ -34,29 +33,24 @@ REM ===================== CONFIG - CHANGE THESE IF NEEDED ======================
 
 REM >>> CHANGE THIS to the folder of this web app.
 REM >>> It must be the folder that contains package.json (where you run npm run dev).
-set "PROJECT_DIR=D:\nebuloid projcets\YOUR_TOUCH_APP"
+REM >>> Write ONLY the path - no space after "=", no ">" at the end.
+REM >>> (If this .bat file is placed inside the project folder, it is found automatically.)
+set "PROJECT_DIR=D:\WORK\Katputli"
 
 REM >>> Command that starts the web app.
 set "START_CMD=npm run dev"
 
-REM >>> Change the port if this app does not run on 3000.
-REM >>> (If you run this AND the AI Booth kiosk at the same time, they need different ports.)
-set "APP_URL=http://localhost:3000"
+REM >>> Vite dev server address. Change the port if Vite runs on a different one.
+set "APP_URL=http://localhost:5173"
 
 REM >>> Page the kiosk opens on. Use "/" for the home page.
 set "APP_ROUTE=/"
 set "KIOSK_URL=%APP_URL%%APP_ROUTE%"
 
-REM >>> Python worker: set ENABLE_WORKER=1 if this app also needs one.
-set "ENABLE_WORKER=0"
-set "WORKER_DIR=%PROJECT_DIR%\worker"
-set "WORKER_SCRIPT=entry_counter.py"
-set "VENV_ACTIVATE=.venv\Scripts\activate.bat"
-
 REM >>> Name of the Desktop shortcut.
 set "SHORTCUT_NAME=Touch Kiosk"
 
-REM >>> 1 = ESC also stops the web app (+ worker). 0 = leave them running.
+REM >>> 1 = ESC also stops npm run dev. 0 = leave it running.
 set "STOP_SERVERS_ON_EXIT=1"
 
 REM >>> Max seconds to wait for the web app to come up.
@@ -68,6 +62,15 @@ set "DEBUG_PORT=9333"
 
 REM ============================================================================
 
+
+REM ---- clean up the path: remove stray spaces, a ">" copied from the prompt, trailing "\" ----
+set "PROJECT_DIR=%PROJECT_DIR:>=%"
+for /f "tokens=* delims= " %%A in ("%PROJECT_DIR%") do set "PROJECT_DIR=%%A"
+:trim_end
+if "%PROJECT_DIR:~-1%"==" " set "PROJECT_DIR=%PROJECT_DIR:~0,-1%" & goto :trim_end
+if "%PROJECT_DIR:~-1%"=="\" set "PROJECT_DIR=%PROJECT_DIR:~0,-1%" & goto :trim_end
+REM fallback: if the path is wrong but this .bat sits in the project folder, use that
+if not exist "%PROJECT_DIR%\package.json" if exist "%~dp0package.json" set "PROJECT_DIR=%~dp0" & goto :trim_end
 
 REM ---- values passed to the embedded PowerShell section ----
 set "TK_BAT=%~f0"
@@ -95,17 +98,8 @@ if /i "%~1"=="gestures-on" (
 
 REM ---- sanity checks ----
 if not exist "%PROJECT_DIR%\package.json" (
-    echo ERROR: package.json not found in "%PROJECT_DIR%"
-    echo Edit PROJECT_DIR at the top of this file.
-    pause
-    exit /b 1
-)
-if "%ENABLE_WORKER%"=="1" (
-    if not exist "%WORKER_DIR%\%WORKER_SCRIPT%" (
-        echo ERROR: "%WORKER_DIR%\%WORKER_SCRIPT%" not found.
-        pause
-        exit /b 1
-    )
+    set "TK_ALERT=package.json was not found in: %PROJECT_DIR%   -   Edit PROJECT_DIR at the top of Touch_Kiosk.bat"
+    goto :fail
 )
 
 REM ---- find a browser: Chrome first, then Edge ----
@@ -120,9 +114,8 @@ for %%P in (
     if not defined TK_BROWSER if exist %%P set "TK_BROWSER=%%~P"
 )
 if not defined TK_BROWSER (
-    echo ERROR: Neither Google Chrome nor Microsoft Edge was found.
-    pause
-    exit /b 1
+    set "TK_ALERT=Neither Google Chrome nor Microsoft Edge was found on this PC."
+    goto :fail
 )
 
 if /i "%~1"=="launch" goto :launch
@@ -153,13 +146,8 @@ REM ============================ LAUNCH MODE ===================================
 echo Cleaning up any previous touch kiosk session...
 call :ps cleanup
 
-echo Starting web app...
+echo Starting Vite dev server...
 start "Touch Kiosk - Web" /min /d "%PROJECT_DIR%" cmd /k "set TOUCHKIOSK_TAG=web& %START_CMD%"
-
-if "%ENABLE_WORKER%"=="1" (
-    echo Starting worker...
-    start "Touch Kiosk - Worker" /min /d "%WORKER_DIR%" cmd /k "set TOUCHKIOSK_TAG=worker& call %VENV_ACTIVATE%& python %WORKER_SCRIPT%"
-)
 
 echo Waiting for %KIOSK_URL% ...
 call :ps wait
@@ -179,11 +167,16 @@ exit /b 0
 
 
 :server_failed
-echo.
-echo ERROR: %KIOSK_URL% did not respond within %SERVER_WAIT_SECONDS% seconds.
-echo Check the "Touch Kiosk - Web" window for errors.
 call :ps cleanup
-pause
+set "TK_ALERT=%KIOSK_URL% did not respond within %SERVER_WAIT_SECONDS% seconds. Run npm run dev manually in %PROJECT_DIR% to see the error."
+goto :fail
+
+
+REM ---- show an error as a popup (visible even when the window is minimized) ----
+:fail
+echo.
+echo ERROR: %TK_ALERT%
+call :ps alert
 exit /b 1
 
 
@@ -286,6 +279,11 @@ switch ($env:TK_MODE) {
         }
     }
 
+    'alert' {
+        Add-Type -AssemblyName System.Windows.Forms
+        [System.Windows.Forms.MessageBox]::Show($env:TK_ALERT, 'Touch Kiosk - error', 'OK', 'Error') | Out-Null
+    }
+
     'cleanup' {
         Stop-KioskBrowser
         Stop-Servers
@@ -295,7 +293,7 @@ switch ($env:TK_MODE) {
         $deadline = (Get-Date).AddSeconds([int]$env:TK_WAIT_SECONDS)
         while ((Get-Date) -lt $deadline) {
             try {
-                # first request also triggers the dev-server compile, so the kiosk opens on a ready page
+                # first request also warms up the Vite dev server, so the kiosk opens on a ready page
                 $req = [Net.WebRequest]::Create($env:TK_URL)
                 $req.Timeout = 120000
                 $resp = $req.GetResponse()
